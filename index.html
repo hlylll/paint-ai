@@ -1,0 +1,4228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>语音识别画布</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+      background: linear-gradient(135deg, #f6f8fb 0%, #eef2f7 40%, #e6ecf4 100%);
+    }
+
+    #status-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 54px;
+      background: linear-gradient(135deg, rgba(60, 70, 90, 0.85) 0%, rgba(40, 50, 70, 0.85) 100%);
+      color: white;
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      font-size: 15px;
+      z-index: 1000;
+      gap: 14px;
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.12), 0 1px 0 rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .mic-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: white;
+      padding: 8px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 14px;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      white-space: nowrap;
+      user-select: none;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mic-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .mic-btn:active {
+      transform: translateY(0);
+    }
+
+    .mic-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .mic-btn.active {
+      background: #4CAF50;
+      border-color: #66bb6a;
+      box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7);
+      animation: btnGlow 2s infinite cubic-bezier(0.66, 0, 0, 1);
+    }
+
+    @keyframes btnGlow {
+      0%   { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2); }
+      70%  { box-shadow: 0 0 0 14px rgba(76, 175, 80, 0), 0 2px 8px rgba(0, 0, 0, 0.2); }
+      100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0), 0 2px 8px rgba(0, 0, 0, 0.2); }
+    }
+
+    .mic-btn .icon {
+      width: 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .mic-btn.active .icon {
+      animation: micBounce 1s ease-in-out infinite;
+    }
+
+    @keyframes micBounce {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.15); }
+    }
+
+    .mic-btn .icon svg {
+      width: 100%;
+      height: 100%;
+      fill: currentColor;
+      display: block;
+    }
+
+    #status-indicator {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #666;
+      transition: background 0.3s, box-shadow 0.3s;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    #status-indicator.listening {
+      background: #4CAF50;
+      box-shadow: 0 0 8px rgba(76, 175, 80, 0.8), 0 0 16px rgba(76, 175, 80, 0.4);
+      animation: indicatorPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes indicatorPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50%      { transform: scale(1.2); opacity: 0.75; }
+    }
+
+    #recognized-text {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    #history-panel {
+      position: fixed;
+      top: 50px;
+      left: 0;
+      width: 280px;
+      height: calc(100vh - 50px);
+      background: rgba(255, 255, 255, 0.95);
+      border-right: 1px solid #ddd;
+      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.08);
+      transform: translateX(-100%);
+      transition: transform 0.3s ease;
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    #history-panel.open {
+      transform: translateX(0);
+    }
+
+    #history-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #fafafa;
+    }
+
+    #history-header h3 {
+      font-size: 15px;
+      color: #333;
+      font-weight: 600;
+    }
+
+    #history-clear {
+      background: none;
+      border: none;
+      color: #999;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: all 0.2s;
+    }
+
+    #history-clear:hover {
+      background: #f0f0f0;
+      color: #666;
+    }
+
+    #history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+    }
+
+    .history-item {
+      padding: 12px;
+      margin-bottom: 8px;
+      background: #fff;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      transition: all 0.2s;
+    }
+
+    .history-item:hover {
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .history-item .spoken {
+      font-size: 14px;
+      color: #333;
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    .history-item .result {
+      font-size: 12px;
+      color: #666;
+      padding: 4px 8px;
+      background: #f5f5f5;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    .history-item.success .result {
+      color: #4CAF50;
+      background: #e8f5e9;
+    }
+
+    .history-item.error .result {
+      color: #f44336;
+      background: #ffebee;
+    }
+
+    .history-item .time {
+      font-size: 11px;
+      color: #bbb;
+      float: right;
+    }
+
+    #history-empty {
+      text-align: center;
+      color: #ccc;
+      padding: 30px 20px;
+      font-size: 13px;
+    }
+
+    #history-toggle {
+      position: fixed;
+      top: 65px;
+      left: 10px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #4CAF50;
+      border: none;
+      color: white;
+      cursor: pointer;
+      font-size: 18px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      z-index: 998;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #history-toggle:hover {
+      transform: scale(1.1);
+    }
+
+    #history-panel.open ~ #history-toggle {
+      left: 290px;
+      transform: rotate(180deg);
+    }
+
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      background:
+        radial-gradient(1200px 800px at 50% 50%, #fafafa 0%, #eef2f7 100%);
+      padding: 74px 280px 140px 24px;
+      box-sizing: border-box;
+    }
+
+    #canvas-wrapper {
+      width: 100%;
+      height: 100%;
+      background: white;
+      border-radius: 16px;
+      box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.04),
+        0 12px 32px rgba(0, 0, 0, 0.08),
+        0 30px 80px rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      position: relative;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    /* Toast 提示条 —— 用于权限/错误等友好提示 */
+    #toast {
+      position: fixed;
+      left: 50%;
+      top: 80px;
+      transform: translate(-50%, -20px);
+      background: rgba(20, 24, 32, 0.92);
+      color: white;
+      padding: 14px 22px;
+      border-radius: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      font-size: 14px;
+      z-index: 2000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+      max-width: calc(100vw - 40px);
+      line-height: 1.5;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+
+    #toast.error {
+      background: rgba(198, 40, 40, 0.94);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    #toast.success {
+      background: rgba(46, 125, 50, 0.94);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    #toast .toast-action {
+      color: #ffeb3b;
+      text-decoration: underline;
+      margin-left: 8px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    /* ========== 右侧工具侧边栏 ========== */
+    #tool-sidebar {
+      position: fixed;
+      top: 74px;
+      right: 20px;
+      width: 240px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-radius: 16px;
+      box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.04),
+        0 8px 24px rgba(0, 0, 0, 0.08),
+        0 20px 60px rgba(0, 0, 0, 0.06);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      z-index: 950;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+      max-height: calc(100vh - 200px);
+      overflow-y: auto;
+    }
+
+    #tool-sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    #tool-sidebar::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.15);
+      border-radius: 3px;
+    }
+
+    .tool-section {
+      margin-bottom: 18px;
+    }
+
+    .tool-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .tool-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #667085;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tool-label-value {
+      font-size: 11px;
+      color: #98a2b3;
+      text-transform: none;
+      font-weight: 500;
+    }
+
+    .action-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 14px;
+      color: #334155;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      margin-bottom: 6px;
+    }
+
+    .action-btn:hover {
+      background: #fff;
+      border-color: #c7d2fe;
+      color: #4f46e5;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.1);
+    }
+
+    .action-btn:active {
+      transform: translateY(0);
+    }
+
+    .action-btn.active {
+      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+      color: white;
+      border-color: #4f46e5;
+    }
+
+    .action-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      background: #4f46e5;
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+      transition: transform 0.2s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      background: #4f46e5;
+      border-radius: 50%;
+      cursor: pointer;
+      border: none;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+    }
+
+    .slider-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: #4f46e5;
+      min-width: 32px;
+      text-align: right;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="color"] {
+      width: 44px;
+      height: 44px;
+      border: 2px solid #e2e8f0;
+      border-radius: 10px;
+      cursor: pointer;
+      padding: 2px;
+      background: white;
+      transition: all 0.2s;
+    }
+
+    input[type="color"]:hover {
+      border-color: #c7d2fe;
+      transform: scale(1.05);
+    }
+
+    .color-swatches {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .color-swatch {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: all 0.15s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.15);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .color-swatch.active {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 2px white, 0 0 0 4px #4f46e5;
+    }
+
+    .bg-swatches {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .texture-swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .texture-swatch {
+      aspect-ratio: 1;
+      border-radius: 10px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: all 0.15s;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .texture-swatch:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+    }
+
+    .texture-swatch.active {
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 2px white, 0 0 0 4px #4f46e5, 0 6px 16px rgba(79, 70, 229, 0.25);
+    }
+
+    .texture-swatch-label {
+      position: absolute;
+      bottom: 4px;
+      left: 4px;
+      right: 4px;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.9);
+      text-align: center;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .upload-btn {
+      background: #f8fafc;
+      border: 2px dashed #cbd5e1;
+    }
+
+    .upload-btn:hover {
+      background: #eef2ff;
+      border-color: #a5b4fc;
+    }
+
+    .export-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .export-btn {
+      padding: 8px 4px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      color: #334155;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+
+    .export-btn:hover {
+      background: #4f46e5;
+      color: white;
+      border-color: #4f46e5;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    }
+
+    .grid-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: 10;
+      display: none;
+    }
+
+    .tool-divider {
+      height: 1px;
+      background: linear-gradient(to right, transparent, #e2e8f0, transparent);
+      margin: 16px 0;
+    }
+
+    /* ========== 底部语音控制区 ========== */
+    #voice-control-area {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 24px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-radius: 18px;
+      box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.04),
+        0 8px 24px rgba(0, 0, 0, 0.1),
+        0 20px 60px rgba(0, 0, 0, 0.06);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+    }
+
+    #voice-control-area .mic-btn {
+      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+      border-color: #4f46e5;
+      color: white;
+      padding: 10px 22px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    }
+
+    #voice-control-area .mic-btn:hover {
+      background: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
+      box-shadow: 0 6px 20px rgba(79, 70, 229, 0.4);
+    }
+
+    #voice-control-area .mic-btn.active {
+      background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+      border-color: #dc2626;
+      animation: voicePulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes voicePulse {
+      0%, 100% { box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3); }
+      50%      { box-shadow: 0 4px 24px rgba(220, 38, 38, 0.5), 0 0 0 6px rgba(220, 38, 38, 0.1); }
+    }
+
+    #voice-control-area #status-indicator {
+      width: 12px;
+      height: 12px;
+      background: #94a3b8;
+      margin-left: 4px;
+    }
+
+    #voice-control-area #status-indicator.listening {
+      background: #dc2626;
+      box-shadow: 0 0 10px rgba(220, 38, 38, 0.8);
+    }
+
+    #voice-text {
+      font-size: 13px;
+      color: #64748b;
+      max-width: 360px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #voice-text.listening {
+      color: #dc2626;
+    }
+
+    #texture-upload {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="status-bar">
+    <div id="status-indicator"></div>
+    <span style="font-weight: 600; letter-spacing: 0.5px;">智能画板</span>
+    <span style="flex: 1;"></span>
+    <span id="recognized-text" style="opacity: 0.7;">点击下方「开始监听」以使用语音控制</span>
+  </div>
+
+  <div id="history-panel">
+    <div id="history-header">
+      <h3>指令历史</h3>
+      <button id="history-clear">清空</button>
+    </div>
+    <div id="history-list">
+      <div id="history-empty">暂无指令记录</div>
+    </div>
+  </div>
+  <button id="history-toggle" title="展开/收起历史">☰</button>
+
+  <!-- 右侧工具侧边栏 -->
+  <aside id="tool-sidebar">
+    <div class="tool-section">
+      <div class="tool-label">快捷操作</div>
+      <button class="action-btn" id="btn-undo" title="撤销上一步">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
+        <span>撤销</span>
+      </button>
+      <button class="action-btn" id="btn-grid" title="显示/隐藏网格">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M3 3h8v8H3V3zm0 10h8v8H3v-8zm10-10h8v8h-8V3zm0 10h8v8h-8v-8z"/></svg>
+        <span>网格</span>
+      </button>
+      <button class="action-btn" id="btn-clear" title="清空画布">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        <span>清空</span>
+      </button>
+    </div>
+
+    <div class="tool-divider"></div>
+
+    <div class="tool-section">
+      <div class="tool-label"><span>笔刷大小</span><span class="tool-label-value" id="brush-size-value">3</span></div>
+      <div class="slider-container">
+        <input type="range" id="brush-size" min="1" max="40" value="3">
+        <span class="slider-value" id="brush-size-display">3</span>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="tool-label">颜色</div>
+      <div class="color-row">
+        <input type="color" id="brush-color" value="#333333">
+        <span style="font-size: 13px; color: #64748b;" id="brush-color-text">#333333</span>
+      </div>
+      <div class="color-swatches" id="color-swatches">
+        <div class="color-swatch active" style="background: #333333;" data-color="#333333"></div>
+        <div class="color-swatch" style="background: #ef4444;" data-color="#ef4444"></div>
+        <div class="color-swatch" style="background: #f97316;" data-color="#f97316"></div>
+        <div class="color-swatch" style="background: #eab308;" data-color="#eab308"></div>
+        <div class="color-swatch" style="background: #22c55e;" data-color="#22c55e"></div>
+        <div class="color-swatch" style="background: #06b6d4;" data-color="#06b6d4"></div>
+        <div class="color-swatch" style="background: #3b82f6;" data-color="#3b82f6"></div>
+        <div class="color-swatch" style="background: #8b5cf6;" data-color="#8b5cf6"></div>
+        <div class="color-swatch" style="background: #ec4899;" data-color="#ec4899"></div>
+        <div class="color-swatch" style="background: #ffffff; border: 1px solid #e2e8f0;" data-color="#ffffff"></div>
+        <div class="color-swatch" style="background: #64748b;" data-color="#64748b"></div>
+        <div class="color-swatch" style="background: #0f172a;" data-color="#0f172a"></div>
+      </div>
+    </div>
+
+    <div class="tool-divider"></div>
+
+    <div class="tool-section">
+      <div class="tool-label">画布背景色</div>
+      <div class="bg-swatches" id="bg-swatches">
+        <div class="color-swatch active" style="background: #ffffff; border: 1px solid #e2e8f0;" data-bg="#ffffff" title="白色"></div>
+        <div class="color-swatch" style="background: #f8fafc;" data-bg="#f8fafc" title="浅灰"></div>
+        <div class="color-swatch" style="background: #fef3c7;" data-bg="#fef3c7" title="米黄"></div>
+        <div class="color-swatch" style="background: #dbeafe;" data-bg="#dbeafe" title="淡蓝"></div>
+        <div class="color-swatch" style="background: #fce7f3;" data-bg="#fce7f3" title="淡粉"></div>
+      </div>
+    </div>
+
+    <div class="tool-section">
+      <div class="tool-label">纹理背景</div>
+      <div class="texture-swatches" id="texture-swatches">
+        <div class="texture-swatch" data-texture="dots" style="background: #ffffff radial-gradient(circle, #94a3b8 1px, transparent 1px); background-size: 12px 12px;">
+          <div class="texture-swatch-label">点阵</div>
+        </div>
+        <div class="texture-swatch" data-texture="grid" style="background: #ffffff linear-gradient(to right, #cbd5e1 1px, transparent 1px), linear-gradient(to bottom, #cbd5e1 1px, transparent 1px); background-size: 20px 20px;">
+          <div class="texture-swatch-label">网格</div>
+        </div>
+        <div class="texture-swatch" data-texture="paper" style="background: #faf7f2; background-image: radial-gradient(circle at 20% 30%, rgba(180,160,140,0.15) 0%, transparent 50%), radial-gradient(circle at 70% 70%, rgba(180,160,140,0.15) 0%, transparent 50%), radial-gradient(circle at 50% 50%, rgba(200,180,160,0.1) 0%, transparent 60%);">
+          <div class="texture-swatch-label">纸张</div>
+        </div>
+        <div class="texture-swatch" data-texture="stripes" style="background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 6px, #e2e8f0 6px, #e2e8f0 12px);">
+          <div class="texture-swatch-label">斜纹</div>
+        </div>
+        <div class="texture-swatch" data-texture="hex" style="background: #f0f9ff radial-gradient(circle at 10px 10px, #7dd3fc 2px, transparent 2px); background-size: 25px 25px;">
+          <div class="texture-swatch-label">星光</div>
+        </div>
+        <div class="texture-swatch upload-btn" id="upload-texture-btn" style="display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 20px;">+</div>
+      </div>
+      <input type="file" id="texture-upload" accept="image/*">
+    </div>
+
+    <div class="tool-divider"></div>
+
+    <div class="tool-section">
+      <div class="tool-label">导出画作</div>
+      <div class="export-group">
+        <button class="export-btn" id="export-png">PNG</button>
+        <button class="export-btn" id="export-jpg">JPG</button>
+        <button class="export-btn" id="export-svg">SVG</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部语音控制区 -->
+  <div id="voice-control-area">
+    <div id="status-indicator"></div>
+    <button id="start-btn" class="mic-btn">
+      <span class="icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+        </svg>
+      </span>
+      <span>开始监听</span>
+    </button>
+    <button id="stop-btn" class="mic-btn">
+      <span class="icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+        </svg>
+      </span>
+      <span>停止</span>
+    </button>
+    <span id="voice-text">点击「开始监听」使用语音控制</span>
+  </div>
+
+  <div id="canvas-container">
+    <div id="canvas-wrapper">
+      <canvas id="canvas"></canvas>
+      <div class="grid-overlay" id="grid-overlay"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+  <script src="sketches.js"></script>
+  <script>
+    // ========== Fabric.js 画布初始化 ==========
+    const canvas = new fabric.Canvas('canvas', {
+      backgroundColor: 'white',
+      selection: false,
+      preserveObjectStacking: true
+    });
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      if (wrapper) {
+        canvas.setWidth(wrapper.clientWidth);
+        canvas.setHeight(wrapper.clientHeight);
+      } else {
+        canvas.setWidth(window.innerWidth);
+        canvas.setHeight(window.innerHeight - 74);
+      }
+      canvas.renderAll();
+    }
+    // 延迟到下一帧确保 DOM 尺寸就绪
+    requestAnimationFrame(() => {
+      resizeCanvas();
+    });
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+    });
+
+    // ========== 画笔设置 & 自由绘制 ==========
+    canvas.isDrawingMode = true;
+    canvas.freeDrawingBrush.color = '#333333';
+    canvas.freeDrawingBrush.width = 3;
+
+    // ========== 工具侧边栏控制 ==========
+    // 1. 撤销按钮
+    const btnUndo = document.getElementById('btn-undo');
+    if (btnUndo) {
+      btnUndo.addEventListener('click', () => {
+        if (undoLast()) {
+          showToast('已撤销', 'success', 1500);
+        } else {
+          showToast('没有可撤销的操作', '', 1500);
+        }
+      });
+    }
+
+    // 2. 网格切换
+    const btnGrid = document.getElementById('btn-grid');
+    const gridOverlay = document.getElementById('grid-overlay');
+    if (btnGrid && gridOverlay) {
+      btnGrid.addEventListener('click', () => {
+        const isActive = gridOverlay.style.display === 'block';
+        gridOverlay.style.display = isActive ? 'none' : 'block';
+        btnGrid.classList.toggle('active', !isActive);
+      });
+    }
+
+    // 3. 清空按钮
+    const btnClear = document.getElementById('btn-clear');
+    if (btnClear) {
+      btnClear.addEventListener('click', () => {
+        if (canvas.getObjects().length === 0) return;
+        clearCanvas();
+        showToast('画布已清空', 'success', 1500);
+      });
+    }
+
+    // 4. 笔刷大小
+    const brushSizeInput = document.getElementById('brush-size');
+    const brushSizeDisplay = document.getElementById('brush-size-display');
+    const brushSizeValue = document.getElementById('brush-size-value');
+    if (brushSizeInput) {
+      brushSizeInput.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        canvas.freeDrawingBrush.width = val;
+        if (brushSizeDisplay) brushSizeDisplay.textContent = val;
+        if (brushSizeValue) brushSizeValue.textContent = val;
+      });
+    }
+
+    // 5. 颜色选择
+    const brushColorInput = document.getElementById('brush-color');
+    const brushColorText = document.getElementById('brush-color-text');
+    if (brushColorInput) {
+      brushColorInput.addEventListener('input', (e) => {
+        const color = e.target.value;
+        canvas.freeDrawingBrush.color = color;
+        if (brushColorText) brushColorText.textContent = color;
+        document.querySelectorAll('#color-swatches .color-swatch').forEach(sw => {
+          sw.classList.remove('active');
+        });
+      });
+    }
+
+    // 6. 颜色快捷色块
+    document.querySelectorAll('#color-swatches .color-swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        const color = swatch.dataset.color;
+        canvas.freeDrawingBrush.color = color;
+        if (brushColorInput) brushColorInput.value = color;
+        if (brushColorText) brushColorText.textContent = color;
+        document.querySelectorAll('#color-swatches .color-swatch').forEach(sw => {
+          sw.classList.remove('active');
+        });
+        swatch.classList.add('active');
+      });
+    });
+
+    // 7. 画布背景色
+    document.querySelectorAll('#bg-swatches .color-swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        const color = swatch.dataset.bg;
+        canvas.setBackgroundColor(color, () => canvas.renderAll());
+        canvas.setBackgroundImage(null, () => canvas.renderAll());
+        document.querySelectorAll('#bg-swatches .color-swatch').forEach(sw => sw.classList.remove('active'));
+        swatch.classList.add('active');
+        document.querySelectorAll('#texture-swatches .texture-swatch').forEach(sw => sw.classList.remove('active'));
+      });
+    });
+
+    // 8. 纹理背景
+    function createTextureDataURL(textureName, width = 200, height = 200) {
+      const tCanvas = document.createElement('canvas');
+      tCanvas.width = width;
+      tCanvas.height = height;
+      const tctx = tCanvas.getContext('2d');
+
+      if (textureName === 'dots') {
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, width, height);
+        tctx.fillStyle = '#94a3b8';
+        const step = 15;
+        for (let x = step / 2; x < width; x += step) {
+          for (let y = step / 2; y < height; y += step) {
+            tctx.beginPath();
+            tctx.arc(x, y, 1.5, 0, Math.PI * 2);
+            tctx.fill();
+          }
+        }
+      } else if (textureName === 'grid') {
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, width, height);
+        tctx.strokeStyle = '#cbd5e1';
+        tctx.lineWidth = 1;
+        const step = 25;
+        for (let x = 0; x <= width; x += step) {
+          tctx.beginPath(); tctx.moveTo(x, 0); tctx.lineTo(x, height); tctx.stroke();
+        }
+        for (let y = 0; y <= height; y += step) {
+          tctx.beginPath(); tctx.moveTo(0, y); tctx.lineTo(width, y); tctx.stroke();
+        }
+      } else if (textureName === 'paper') {
+        tctx.fillStyle = '#faf7f2';
+        tctx.fillRect(0, 0, width, height);
+        for (let i = 0; i < 800; i++) {
+          const x = Math.random() * width;
+          const y = Math.random() * height;
+          const r = Math.random() * 1.5;
+          const shade = Math.floor(180 + Math.random() * 40);
+          tctx.fillStyle = `rgba(${shade}, ${shade - 20}, ${shade - 40}, 0.25)`;
+          tctx.beginPath();
+          tctx.arc(x, y, r, 0, Math.PI * 2);
+          tctx.fill();
+        }
+      } else if (textureName === 'stripes') {
+        tctx.fillStyle = '#f8fafc';
+        tctx.fillRect(0, 0, width, height);
+        tctx.strokeStyle = '#cbd5e1';
+        tctx.lineWidth = 2;
+        for (let i = -height; i < width + height; i += 18) {
+          tctx.beginPath();
+          tctx.moveTo(i, 0);
+          tctx.lineTo(i + height, height);
+          tctx.stroke();
+        }
+      } else if (textureName === 'hex') {
+        tctx.fillStyle = '#f0f9ff';
+        tctx.fillRect(0, 0, width, height);
+        tctx.fillStyle = '#7dd3fc';
+        const step = 30;
+        for (let x = 0; x < width; x += step) {
+          for (let y = 0; y < height; y += step) {
+            tctx.beginPath();
+            tctx.arc(x + 10, y + 10, 2, 0, Math.PI * 2);
+            tctx.fill();
+            tctx.beginPath();
+            tctx.arc(x + 22, y + 20, 2, 0, Math.PI * 2);
+            tctx.fill();
+          }
+        }
+      } else {
+        return null;
+      }
+      return tCanvas.toDataURL('image/png');
+    }
+
+    document.querySelectorAll('#texture-swatches .texture-swatch[data-texture]').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        const textureName = swatch.dataset.texture;
+        const texURL = createTextureDataURL(textureName, 200, 200);
+        if (texURL) {
+          fabric.Image.fromURL(texURL, (img) => {
+            const cw = canvas.getWidth();
+            const ch = canvas.getHeight();
+            const scaleX = cw / img.width;
+            const scaleY = ch / img.height;
+            img.set({ left: 0, top: 0, scaleX: scaleX, scaleY: scaleY, selectable: false });
+            canvas.setBackgroundImage(img, () => canvas.renderAll());
+          });
+        }
+        document.querySelectorAll('#texture-swatches .texture-swatch').forEach(sw => sw.classList.remove('active'));
+        swatch.classList.add('active');
+        document.querySelectorAll('#bg-swatches .color-swatch').forEach(sw => sw.classList.remove('active'));
+      });
+    });
+
+    // 9. 上传自定义纹理
+    const uploadBtn = document.getElementById('upload-texture-btn');
+    const uploadInput = document.getElementById('texture-upload');
+    if (uploadBtn && uploadInput) {
+      uploadBtn.addEventListener('click', () => uploadInput.click());
+      uploadInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          fabric.Image.fromURL(ev.target.result, (img) => {
+            const cw = canvas.getWidth();
+            const ch = canvas.getHeight();
+            const scaleX = cw / img.width;
+            const scaleY = ch / img.height;
+            img.set({ left: 0, top: 0, scaleX: scaleX, scaleY: scaleY, selectable: false });
+            canvas.setBackgroundImage(img, () => canvas.renderAll());
+            document.querySelectorAll('#texture-swatches .texture-swatch').forEach(sw => sw.classList.remove('active'));
+            document.querySelectorAll('#bg-swatches .color-swatch').forEach(sw => sw.classList.remove('active'));
+            uploadBtn.classList.add('active');
+            showToast('已应用自定义纹理', 'success', 1500);
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 10. 多格式导出
+    function exportImageFormat(format) {
+      const multiplier = 2;
+      try {
+        if (format === 'png' || format === 'jpg' || format === 'jpeg') {
+          const fmt = format === 'jpg' ? 'jpeg' : format;
+          const dataURL = canvas.toDataURL({
+            format: fmt,
+            multiplier: multiplier,
+            quality: 0.95
+          });
+          const link = document.createElement('a');
+          link.download = `paint-${Date.now()}.${format === 'jpg' ? 'jpg' : format}`;
+          link.href = dataURL;
+          link.click();
+          showToast(`已导出 ${format.toUpperCase()}`, 'success', 1500);
+          return true;
+        } else if (format === 'svg') {
+          const svgStr = canvas.toSVG();
+          const blob = new Blob([svgStr], { type: 'image/svg+xml' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.download = `paint-${Date.now()}.svg`;
+          link.href = url;
+          link.click();
+          URL.revokeObjectURL(url);
+          showToast('已导出 SVG', 'success', 1500);
+          return true;
+        }
+      } catch (e) {
+        console.error('导出失败', e);
+        showToast('导出失败', 'error', 2500);
+        return false;
+      }
+    }
+
+    const expPng = document.getElementById('export-png');
+    const expJpg = document.getElementById('export-jpg');
+    const expSvg = document.getElementById('export-svg');
+    if (expPng) expPng.addEventListener('click', () => exportImageFormat('png'));
+    if (expJpg) expJpg.addEventListener('click', () => exportImageFormat('jpg'));
+    if (expSvg) expSvg.addEventListener('click', () => exportImageFormat('svg'));
+
+    // ========== Toast 工具函数 ==========
+    let toastTimer = null;
+    function showToast(message, type, duration, actionText, actionFn) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.className = '';
+      toast.classList.add('show');
+      if (type) toast.classList.add(type);
+      toast.innerHTML = message;
+      if (actionText && actionFn) {
+        const actionEl = document.createElement('span');
+        actionEl.className = 'toast-action';
+        actionEl.textContent = actionText;
+        actionEl.onclick = () => {
+          actionFn();
+          hideToast();
+        };
+        toast.appendChild(actionEl);
+      }
+      if (toastTimer) clearTimeout(toastTimer);
+      const ms = typeof duration === 'number' ? duration : 4500;
+      if (ms > 0) {
+        toastTimer = setTimeout(hideToast, ms);
+      }
+    }
+
+    function hideToast() {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.classList.remove('show');
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+    }
+
+    // ========== 上下文状态管理 ==========
+    let lastCreatedObject = null;
+    let selectedObject = null;
+
+    canvas.on('selection:created', (e) => { selectedObject = e.selected[0]; });
+    canvas.on('selection:updated', (e) => { selectedObject = e.selected[0]; });
+    canvas.on('selection:cleared', () => { selectedObject = null; });
+
+    function getTargetObject() {
+      if (selectedObject) return selectedObject;
+      if (lastCreatedObject) return lastCreatedObject;
+      return null;
+    }
+
+    // ========== 语音合成 (SpeechSynthesis) ==========
+    let synth = null;
+    let chineseVoice = null;
+    let isSpeaking = false;
+
+    // 语音播报上限
+    let speechCount = 0;
+    const MAX_SPEECH = 2;
+
+    // Web Audio API "叮"音效（用于达到上限后）
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {}
+      }
+      return audioCtx;
+    }
+
+    function playDing() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.35);
+      } catch (_) {}
+    }
+
+    function initSpeechSynth() {
+      if ('speechSynthesis' in window) {
+        synth = window.speechSynthesis;
+        const voices = synth.getVoices();
+        chineseVoice = voices.find(v => v.lang.startsWith('zh')) ||
+                       voices.find(v => v.lang.startsWith('cmn')) || null;
+        if (voices.length === 0) {
+          synth.onvoiceschanged = () => {
+            const vs = synth.getVoices();
+            chineseVoice = vs.find(v => v.lang.startsWith('zh')) ||
+                          vs.find(v => v.lang.startsWith('cmn')) || null;
+          };
+        }
+      }
+    }
+
+    function speak(text) {
+      if (!synth) return;
+      try { synth.cancel(); } catch (_) {}
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-CN';
+      utterance.rate = 1.1;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+      if (chineseVoice) utterance.voice = chineseVoice;
+      isSpeaking = true;
+      let cleared = false;
+      const clearFlag = function () {
+        if (cleared) return;
+        cleared = true;
+        setTimeout(function () { isSpeaking = false; }, 400);
+      };
+      utterance.onend = clearFlag;
+      utterance.onerror = clearFlag;
+      try {
+        synth.speak(utterance);
+        setTimeout(function () { if (!cleared) clearFlag(); }, 5000);
+      } catch (e) {
+        isSpeaking = false;
+      }
+    }
+
+    // 简化的播报入口：只播"生成完毕"这类简短提示，不播具体内容
+    function replyOnce(text) {
+      if (!synth) return;
+      speak(text);
+    }
+
+    // 根据计数器决定播报方式（简化为"生成完毕"）
+    function announceOutcome(outcome) {
+      if (!outcome) return;
+      if (speechCount < MAX_SPEECH) {
+        if (shouldSpeakForOutcome(outcome)) {
+          speak('生成完毕');
+          speechCount++;
+        }
+      } else {
+        playDing();
+      }
+    }
+
+    function shouldSpeakForOutcome(outcome) {
+      if (!outcome || !outcome.success) return false;
+      const text = outcome.result || '';
+      if (text.includes('已画好') || text.includes('已绘制') ||
+          text.includes('已生成') || text.includes('画布已清空') ||
+          text.includes('图片已保存') || text.includes('已删除')) {
+        return true;
+      }
+      return false;
+    }
+
+
+    // ========== 命令执行器：统一执行 LLM / 本地返回的 JSON ==========
+    // 支持顶层格式：[cmd1, cmd2] 或 {scene, elements, layering}
+    // ========== 执行器：统一执行 LLM / 本地返回的 JSON ==========
+    function executeCommands(cmds) {
+      if (!cmds) return { success: false, result: '未识别指令，请再说一次' };
+
+      // 支持 scene 对象：{scene, elements, layering}
+      let scene = null;
+      if (!Array.isArray(cmds) && cmds.elements && Array.isArray(cmds.elements)) {
+        scene = cmds.scene || null;
+        cmds = cmds.elements;
+      } else if (!Array.isArray(cmds)) {
+        cmds = [cmds];
+      }
+      if (cmds.length === 0) {
+        // 如果是场景对象且 scene 为"未识别"，给出友好提示
+        if (scene === '未识别') {
+          return { success: false, result: '抱歉，我没听懂你的意思，请换种说法试试' };
+        }
+        return { success: false, result: '未识别指令，请再说一次' };
+      }
+
+      let allSuccess = true;
+      let lastResult = '';
+      let lastCreated = null;
+
+      // 工具：解析 target 字段（支持 "last" / "selected" / "它" / "这个" / "那个" / 普通名字）
+      function resolveTarget(target) {
+        if (!target) return lastMentioned;
+        const t = String(target).trim();
+        if (!t) return lastMentioned;
+        if (['last', '刚才那个', '它', '这个', '那个', 'last one', 'the one'].includes(t)) return lastMentioned;
+        if (t === 'selected') return canvas.getActiveObject();
+        // 先根据名字查找，再回退到形状/颜色匹配
+        const byName = findByName(t);
+        if (byName) return byName;
+        const decision = determineTarget(t, extractShape(t), extractColor(t), extractSizeFilter(t));
+        return decision.target;
+      }
+
+      for (const cmd of cmds) {
+        if (!cmd || !cmd.action) continue;
+        const { action } = cmd;
+
+        switch (action) {
+          case 'sketch': {
+            // 相对位置支持：relative_to / position / gap
+            let left = cmd.left, top = cmd.top;
+            if (cmd.relative_to) {
+              const pos = resolveRelativePosition({ relative_to: cmd.relative_to, position: cmd.position || 'rightOf', gap: cmd.gap });
+              if (pos) { left = pos.left; top = pos.top; }
+            }
+            if (cmd.d) {
+              const path = new fabric.Path(cmd.d, {
+                left: typeof left === 'number' ? left : canvas.getWidth() / 2,
+                top: typeof top === 'number' ? top : canvas.getHeight() / 2,
+                originX: 'center', originY: 'center',
+                fill: cmd.fill || globalStyle.fillOverride || '#ff3366',
+                stroke: cmd.stroke || 'black',
+                strokeWidth: typeof cmd.strokeWidth === 'number' ? cmd.strokeWidth : globalStyle.strokeWidth
+              });
+              const size = cmd.size || 200;
+              const pw = path.width || 256;
+              const ph = path.height || 256;
+              const sc = size / Math.max(pw, ph, 1);
+              path.scale(sc);
+              path.name = cmd.name || cmd.keyword || '矢量图形';
+              path._comboName = path.name;
+              canvas.add(path);
+              applyGlobalStyle(path);
+              try {
+                if (isOverlapping(getObjectBounds(path), 20)) {
+                  canvas.remove(path);
+                  const pos = findEmptyPosition(pw * sc, ph * sc);
+                  path.set({ left: pos.left, top: pos.top });
+                  path.setCoords();
+                  canvas.add(path);
+                }
+              } catch (_) { }
+              canvas.renderAll();
+              const pathCmd = new CreateCommand(path);
+              pathCmd._skipAdd = true;
+              pushCommand(pathCmd);
+              registerObjectName(path, path.name);
+              lastMentioned = path;
+              lastCreated = path;
+              lastResult = `已画好${path.name}`;
+            } else if (cmd.keyword) {
+              const result = window.SKETCHES && window.SKETCHES.drawQuickDraw(cmd.keyword, canvas, {
+                left: left, top: top, size: cmd.size,
+                fill: cmd.fill || globalStyle.fillOverride,
+                stroke: cmd.stroke,
+                strokeWidth: typeof cmd.strokeWidth === 'number' ? cmd.strokeWidth : globalStyle.strokeWidth
+              });
+              if (result && result.success && result.object) {
+                result.object.name = cmd.name || result.label || cmd.keyword;
+                result.object._comboName = result.object.name;
+                applyGlobalStyle(result.object);
+                try {
+                  const bounds = getObjectBounds(result.object);
+                  if (isOverlapping(bounds, 20)) {
+                    canvas.remove(result.object);
+                    const pos = findEmptyPosition(bounds.width, bounds.height);
+                    result.object.set({ left: pos.left, top: pos.top });
+                    result.object.setCoords();
+                    canvas.add(result.object);
+                    canvas.renderAll();
+                  }
+                } catch (_) { }
+                const kc = new CreateCommand(result.object);
+                kc._skipAdd = true;
+                pushCommand(kc);
+                registerObjectName(result.object, result.object.name);
+                lastMentioned = result.object;
+                lastCreated = result.object;
+                lastResult = `已画好${result.label || result.object.name || '简笔画'}`;
+              } else {
+                allSuccess = false;
+                lastResult = '没有找到这个简笔画';
+              }
+            } else {
+              allSuccess = false;
+              lastResult = '缺少简笔画参数';
+            }
+            break;
+          }
+          case 'create': {
+            const shape = cmd.shape || cmd.type || 'circle';
+            const fill = cmd.fill || globalStyle.fillOverride || '#4169E1';
+            const size = cmd.radius || cmd.width || 80;
+            // 相对位置支持
+            let left = cmd.left, top = cmd.top;
+            if (cmd.relative_to) {
+              const pos = resolveRelativePosition({ relative_to: cmd.relative_to, position: cmd.position || 'rightOf', gap: cmd.gap });
+              if (pos) { left = pos.left; top = pos.top; }
+            }
+            const obj = createShape(shape, fill, size, left, top);
+            if (!obj) { allSuccess = false; lastResult = '创建图形失败'; continue; }
+            // 登记名字
+            const name = cmd.name || `${colorMap(fill)}${shapeMap(shape)}`;
+            obj.name = name;
+            obj._comboName = name;
+            canvas.add(obj);
+            applyGlobalStyle(obj);
+            // 重叠检测
+            try {
+              const bounds = getObjectBounds(obj);
+              if (isOverlapping(bounds, 20)) {
+                canvas.remove(obj);
+                const pos = findEmptyPosition(bounds.width, bounds.height);
+                obj.set({ left: pos.left, top: pos.top });
+                obj.setCoords();
+                canvas.add(obj);
+              }
+            } catch (_) { }
+            canvas.renderAll();
+            const c = new CreateCommand(obj);
+            c._skipAdd = true;
+            pushCommand(c);
+            registerObjectName(obj, name);
+            lastMentioned = obj;
+            lastCreated = obj;
+            lastResult = `已画好${name}`;
+            break;
+          }
+
+          case 'modify': {
+            const targetDesc = cmd.target || '';
+            const property = cmd.property;
+            const value = cmd.value;
+            const target = resolveTarget(targetDesc);
+            if (!target) { allSuccess = false; lastResult = '未找到要修改的对象'; continue; }
+            const propMap = { color: 'fill', fill: 'fill', stroke: 'stroke', 'stroke-width': 'strokeWidth', opacity: 'opacity' };
+            const fabricProp = propMap[property] || property;
+            const c = new PropertyCommand(target, fabricProp, value);
+            c.execute();
+            pushCommand(c);
+            lastResult = `已修改${property}为${value}`;
+            break;
+          }
+
+          case 'style': {
+            // 修改全局风格化参数：strokeWidth / dashed / wobble / colorTone / fillOverride
+            if (typeof cmd.strokeWidth === 'number') globalStyle.strokeWidth = cmd.strokeWidth;
+            if (typeof cmd.dashed === 'boolean') globalStyle.dashed = cmd.dashed;
+            if (typeof cmd.wobble === 'number') globalStyle.wobble = cmd.wobble;
+            if (typeof cmd.colorTone === 'number') globalStyle.colorTone = cmd.colorTone;
+            if ('fillOverride' in cmd) globalStyle.fillOverride = cmd.fillOverride || null;
+            // 将新风格应用到现有所有对象（让"画粗一点"影响已画的对象）
+            canvas.getObjects().forEach(o => applyGlobalStyle(o));
+            canvas.renderAll();
+            lastResult = '已调整画面风格';
+            break;
+          }
+
+          case 'move_relative': {
+            const direction = cmd.direction;
+            const step = cmd.step || 30;
+            const targetDesc = cmd.target || '';
+            const target = resolveTarget(targetDesc);
+            if (!target) { allSuccess = false; lastResult = '未找到可移动的对象'; continue; }
+            const oldLeft = target.left;
+            const oldTop = target.top;
+            moveRelative(target, direction, step);
+            const c = new TransformCommand(target, null, null, null, null, null);
+            c.oldLeft = oldLeft; c.oldTop = oldTop;
+            c.newLeft = target.left; c.newTop = target.top;
+            pushCommand(c);
+            lastResult = `已向${directionName(direction)}移动`;
+            break;
+          }
+
+          case 'move_absolute': {
+            const position = cmd.position;
+            const margin = cmd.margin || 0.5;
+            const targetDesc = cmd.target || '';
+            const target = resolveTarget(targetDesc);
+            if (!target) { allSuccess = false; lastResult = '未找到可移动的对象'; continue; }
+            const oldLeft = target.left;
+            const oldTop = target.top;
+            const targetDim = target.getBoundingRect ? target.getBoundingRect() : { width: target.width || 50, height: target.height || 50, left: target.left, top: target.top };
+            const w = targetDim.width || 50;
+            const h = targetDim.height || 50;
+            switch (position) {
+              case '左上角':
+                target.set({ left: w / 2 + margin, top: h / 2 + margin }); break;
+              case '右上角':
+                target.set({ left: canvas.getWidth() - w / 2 - margin, top: h / 2 + margin }); break;
+              case '左下角':
+                target.set({ left: w / 2 + margin, top: canvas.getHeight() - h / 2 - margin }); break;
+              case '右下角':
+                target.set({ left: canvas.getWidth() - w / 2 - margin, top: canvas.getHeight() - h / 2 - margin }); break;
+              case '底部':
+                target.set({ left: target.left, top: canvas.getHeight() - h / 2 - margin }); break;
+              case '居中': case '正中央':
+              default:
+                target.set({ left: canvas.getWidth() / 2, top: canvas.getHeight() / 2 });
+            }
+            target.setCoords();
+            canvas.renderAll();
+            const c2 = new TransformCommand(target, null, null, null, null, null);
+            c2.oldLeft = oldLeft; c2.oldTop = oldTop;
+            c2.newLeft = target.left; c2.newTop = target.top;
+            pushCommand(c2);
+            lastResult = `已移到${position}`;
+            break;
+          }
+
+          case 'move_near': {
+            const target = resolveTarget(cmd.target);
+            const rel = findByName(cmd.relativeTo || '');
+            if (!target || !rel) { allSuccess = false; lastResult = '未找到对象'; continue; }
+            const relBox = getObjectBounds(rel);
+            const cx = relBox.left + relBox.width / 2;
+            const cy = relBox.top + relBox.height / 2;
+            const gap = typeof cmd.gap === 'number' ? cmd.gap : 80;
+            const oldLeft = target.left;
+            const oldTop = target.top;
+            switch (cmd.position) {
+              case 'leftOf': target.set({ left: cx - relBox.width / 2 - gap, top: cy }); break;
+              case 'rightOf': target.set({ left: cx + relBox.width / 2 + gap, top: cy }); break;
+              case 'above': target.set({ left: cx, top: cy - relBox.height / 2 - gap }); break;
+              case 'below': target.set({ left: cx, top: cy + relBox.height / 2 + gap }); break;
+              case 'inside': target.set({ left: cx, top: cy }); break;
+              default: target.set({ left: cx + relBox.width / 2 + gap, top: cy });
+            }
+            target.setCoords();
+            canvas.renderAll();
+            const c3 = new TransformCommand(target, null, null, null, null, null);
+            c3.oldLeft = oldLeft; c3.oldTop = oldTop;
+            c3.newLeft = target.left; c3.newTop = target.top;
+            pushCommand(c3);
+            lastResult = '已移动到指定位置';
+            break;
+          }
+          // ========== 层级控制（使用 resolveTarget）==========
+          case 'bringForward': {
+            const target = resolveTarget(cmd.target);
+            if (!target) { allSuccess = false; lastResult = '未找到对象'; continue; }
+            canvas.bringForward(target);
+            lastResult = '已上移一层';
+            break;
+          }
+
+          case 'sendBackward': {
+            const target = resolveTarget(cmd.target);
+            if (!target) { allSuccess = false; lastResult = '未找到对象'; continue; }
+            canvas.sendBackwards(target);
+            lastResult = '已下移一层';
+            break;
+          }
+
+          case 'bringToFront': {
+            const target = resolveTarget(cmd.target);
+            if (!target) { allSuccess = false; lastResult = '未找到对象'; continue; }
+            canvas.bringToFront(target);
+            lastResult = '已移到最上层';
+            break;
+          }
+
+          case 'sendToBack': {
+            const target = resolveTarget(cmd.target);
+            if (!target) { allSuccess = false; lastResult = '未找到对象'; continue; }
+            canvas.sendToBack(target);
+            lastResult = '已移到最下层';
+            break;
+          }
+
+          // ========== 分组（包含关系）==========
+          case 'group': {
+            const targets = cmd.targets || [];
+            if (targets.length < 2) { allSuccess = false; lastResult = '组合需要至少两个对象'; continue; }
+            const objs = targets.map(t => resolveTarget(t)).filter(Boolean);
+            if (objs.length < 2) { allSuccess = false; lastResult = '未找到足够的对象来组合'; continue; }
+            const group = new fabric.Group(objs, { originX: 'center', originY: 'center' });
+            // 替换原对象为组
+            objs.forEach(o => canvas.remove(o));
+            canvas.add(group);
+            canvas.renderAll();
+            lastResult = `已将 ${objs.length} 个图形组合`;
+            break;
+          }
+
+          case 'ungroup': {
+            const target = resolveTarget(cmd.target);
+            if (!target || target.type !== 'group') { allSuccess = false; lastResult = '未找到可拆分的组合'; continue; }
+            const items = target.getObjects();
+            canvas.remove(target);
+            items.forEach(item => canvas.add(item));
+            canvas.renderAll();
+            lastResult = '已拆分组合';
+            break;
+          }
+
+          // ========== 连接线（连接关系）==========
+          case 'connect': {
+            const fromDesc = cmd.from || cmd.target || '';
+            const toDesc = cmd.to || '';
+            const lineColor = cmd.stroke || 'black';
+
+            const fromObj = resolveTarget(fromDesc);
+            const toObj = resolveTarget(toDesc);
+
+            if (!fromObj || !toObj) { allSuccess = false; lastResult = '未找到连接的两个对象'; continue; }
+
+            // 画一条从 A 中心到 B 中心的线
+            const line = new fabric.Line(
+              [fromObj.left, fromObj.top, toObj.left, toObj.top],
+              {
+                stroke: lineColor,
+                strokeWidth: cmd.strokeWidth || 3,
+                strokeLineCap: 'round',
+                selectable: true,
+                evented: true
+              }
+            );
+            // 让线跟随两个对象（简单方案：每次 render 时更新线坐标）
+            line.set({
+              left: (fromObj.left + toObj.left) / 2,
+              top: (fromObj.top + toObj.top) / 2,
+              originX: 'center',
+              originY: 'center'
+            });
+            canvas.add(line);
+            canvas.renderAll();
+            lastResult = '已画连接线';
+            break;
+          }
+
+          default:
+            allSuccess = false;
+            lastResult = `不支持的动作：${action}`;
+        }
+      }
+
+      canvas.renderAll();
+      return { success: allSuccess, result: lastResult };
+    }
+
+    // ========== 历史记录管理 ==========
+    const historyList = [];
+    const historyPanelEl = document.getElementById('history-panel');
+    const historyListEl = document.getElementById('history-list');
+    const historyToggleBtn = document.getElementById('history-toggle');
+    const historyClearBtn = document.getElementById('history-clear');
+
+    historyToggleBtn.addEventListener('click', () => {
+      historyPanelEl.classList.toggle('open');
+    });
+
+    historyClearBtn.addEventListener('click', () => {
+      historyList.length = 0;
+      renderHistory();
+    });
+
+    function renderHistory() {
+      if (historyList.length === 0) {
+        historyListEl.innerHTML = '<div id="history-empty">暂无指令记录</div>';
+        return;
+      }
+      historyListEl.innerHTML = historyList.map((item, idx) => `
+        <div class="history-item ${item.success ? 'success' : 'error'}">
+          <div class="spoken">"${item.text}"</div>
+          <span class="time">${item.time}</span>
+          <span class="result">${item.result}</span>
+        </div>
+      `).join('');
+      historyListEl.scrollTop = historyListEl.scrollHeight;
+    }
+
+    function addHistory(text, result, success) {
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      historyList.push({ text, result, success, time });
+      renderHistory();
+    }
+
+    // 初始化语音合成
+    initSpeechSynth();
+
+    // ========== 命令栈 ==========
+    const commandStack = [];
+    const redoStack = [];
+
+    function pushCommand(cmd) {
+      commandStack.push(cmd);
+      redoStack.length = 0; // 新命令执行后清空重做栈
+    }
+
+    function popAndUndo() {
+      const cmd = commandStack.pop();
+      if (cmd) { cmd.undo(); redoStack.push(cmd); return true; }
+      return false;
+    }
+
+    function redoLast() {
+      const cmd = redoStack.pop();
+      if (cmd) { cmd.execute(); commandStack.push(cmd); return true; }
+      return false;
+    }
+
+    // ========== 创作状态：上下文引用 + 风格化 ==========
+    let lastMentioned = null;                 // 用户最近提到的对象（"它/这个/那个"的引用）
+    const namedObjects = new Map();           // 名字 -> fabric 对象引用（如 "红色的圆" -> obj）
+    const globalStyle = {
+      strokeWidth: 2,         // 默认线条粗细
+      colorTone: 0,           // -100(冷色) ~ +100(暖色)，色调偏移
+      dashed: false,          // 是否虚线
+      wobble: 0,              // 涂鸦抖动强度（0-30）
+      fillOverride: null      // 强制填充色（null 不覆盖）
+    };
+
+    // 登记一个对象到 namedObjects
+    function registerObjectName(obj, name) {
+      if (!obj || !name) return;
+      obj.name = name;
+      obj._comboName = name;
+      namedObjects.set(name, obj);
+    }
+
+    // 根据名字找对象（支持模糊匹配）
+    function findByName(text) {
+      if (!text) return null;
+      // 完全匹配
+      if (namedObjects.has(text)) return namedObjects.get(text);
+      // 模糊匹配：名字包含 text，或 text 包含名字
+      let best = null;
+      for (const [k, v] of namedObjects.entries()) {
+        if (k && (text.includes(k) || k.includes(text))) {
+          if (!best || k.length > best.length) best = v;
+        }
+      }
+      if (best) return best;
+      // 兜底：遍历画布，按 name / _comboName 匹配
+      const objects = canvas.getObjects();
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const o = objects[i];
+        const on = o.name || o._comboName || '';
+        if (on && (text.includes(on) || on.includes(text))) return o;
+      }
+      return null;
+    }
+
+    // 解析相对位置：根据参照物和距离，计算目标的 left/top
+    function resolveRelativePosition(cmd) {
+      if (!cmd.relative_to) return null;
+      const ref = findByName(cmd.relative_to) || determineTarget(cmd.relative_to, extractShape(cmd.relative_to), extractColor(cmd.relative_to), null).target;
+      if (!ref) return null;
+      const refBox = getObjectBounds(ref);
+      const cx = refBox.left + refBox.width / 2;
+      const cy = refBox.top + refBox.height / 2;
+      const gap = typeof cmd.gap === 'number' ? cmd.gap : 80;
+      switch (cmd.position) {
+        case 'rightOf': return { left: cx + refBox.width / 2 + gap, top: cy };
+        case 'leftOf': return { left: cx - refBox.width / 2 - gap, top: cy };
+        case 'above': return { left: cx, top: cy - refBox.height / 2 - gap };
+        case 'below': return { left: cx, top: cy + refBox.height / 2 + gap };
+        case 'beside': return { left: cx + refBox.width / 2 + gap, top: cy };
+        case 'inside': return { left: cx, top: cy };
+        default: return { left: cx + refBox.width / 2 + gap, top: cy };
+      }
+    }
+
+    // 将 globalStyle 应用到一个对象（创建后统一调用）
+    function applyGlobalStyle(obj) {
+      if (!obj) return;
+      if (globalStyle.strokeWidth !== 2 && obj.stroke) obj.set('strokeWidth', globalStyle.strokeWidth);
+      if (globalStyle.dashed) obj.set('strokeDashArray', [10, 8]);
+      if (globalStyle.wobble > 0 && obj.type === 'line') {
+        // 给线条加轻微抖动（只对新创建的线条生效）
+        const jitter = (n) => n + (Math.random() - 0.5) * globalStyle.wobble;
+        try {
+          const pts = obj.get('points');
+          if (pts && pts.length) {
+            pts.forEach(p => { p.x = jitter(p.x); p.y = jitter(p.y); });
+          }
+        } catch (_) {}
+      }
+      if (globalStyle.fillOverride && obj.fill) obj.set('fill', globalStyle.fillOverride);
+    }
+
+    // ========== Command 类 ==========
+    class CreateCommand {
+      constructor(shape) { this.shape = shape; }
+      execute() {
+        if (!this._skipAdd) canvas.add(this.shape);
+        canvas.renderAll();
+        lastCreatedObject = this.shape;
+      }
+      undo() {
+        canvas.remove(this.shape);
+        canvas.renderAll();
+        if (lastCreatedObject === this.shape) lastCreatedObject = null;
+      }
+    }
+
+    class PropertyCommand {
+      constructor(obj, property, newValue) {
+        this.obj = obj;
+        this.property = property;
+        this.newValue = newValue;
+        this.oldValue = obj[property];
+      }
+      execute() { this.obj.set(this.property, this.newValue); canvas.renderAll(); }
+      undo() { this.obj.set(this.property, this.oldValue); canvas.renderAll(); }
+    }
+
+    class TransformCommand {
+      constructor(obj, newLeft, newTop, newScaleX, newScaleY, newAngle) {
+        this.obj = obj;
+        this.newLeft = newLeft; this.newTop = newTop;
+        this.newScaleX = newScaleX; this.newScaleY = newScaleY;
+        this.newAngle = newAngle;
+        this.oldLeft = obj.left; this.oldTop = obj.top;
+        this.oldScaleX = obj.scaleX; this.oldScaleY = obj.scaleY;
+        this.oldAngle = obj.angle;
+      }
+      execute() {
+        this.obj.set({
+          left: this.newLeft !== null ? this.newLeft : this.obj.left,
+          top: this.newTop !== null ? this.newTop : this.obj.top,
+          scaleX: this.newScaleX !== null ? this.newScaleX : this.obj.scaleX,
+          scaleY: this.newScaleY !== null ? this.newScaleY : this.obj.scaleY,
+          angle: this.newAngle !== null ? this.newAngle : this.obj.angle
+        });
+        this.obj.setCoords();
+        canvas.renderAll();
+      }
+      undo() {
+        this.obj.set({
+          left: this.oldLeft, top: this.oldTop,
+          scaleX: this.oldScaleX, scaleY: this.oldScaleY, angle: this.oldAngle
+        });
+        this.obj.setCoords();
+        canvas.renderAll();
+      }
+    }
+
+    // 组合命令：依次执行多个子命令，撤销时反向撤销
+    class ComboCommand {
+      constructor(subCommands) { this.subs = subCommands; }
+      execute() {
+        for (const cmd of this.subs) cmd.execute();
+      }
+      undo() {
+        for (let i = this.subs.length - 1; i >= 0; i--) this.subs[i].undo();
+      }
+    }
+
+    // 清空画布命令：保存当前所有对象快照，撤销时重建
+    class ClearCommand {
+      constructor() { this.savedObjects = []; this.lastRef = lastCreatedObject; }
+      execute() {
+        this.savedObjects = canvas.getObjects().slice();
+        canvas.clear();
+        canvas.backgroundColor = 'white';
+        canvas.renderAll();
+        lastCreatedObject = null;
+      }
+      undo() {
+        for (const obj of this.savedObjects) canvas.add(obj);
+        canvas.backgroundColor = 'white';
+        canvas.renderAll();
+        lastCreatedObject = this.lastRef;
+      }
+    }
+
+    // ========== 关键词字典 ==========
+    // 形状关键词字典 —— 覆盖口语变体
+    const shapeKeywords = {
+      // 圆类
+      '圆': 'circle', '圆形': 'circle', '圆圈': 'circle', '圆的': 'circle',
+      '圈圈': 'circle', '圆的': 'circle', '圆球': 'circle', '小球': 'circle',
+      '球': 'circle', '圆圆': 'circle', '圆的那个': 'circle',
+      // 矩形类
+      '矩形': 'rect', '长方形': 'rect', '方形': 'rect', '矩形': 'rect',
+      '长方': 'rect', '方的': 'rect', '方块': 'rect',
+      // 正方形
+      '正方形': 'square', '正四方形': 'square', '方形方': 'square',
+      // 三角形
+      '三角形': 'triangle', '三角': 'triangle', '三尖角': 'triangle',
+      // 椭圆
+      '椭圆': 'ellipse', '椭圆形': 'ellipse', '长椭圆': 'ellipse', '蛋形': 'ellipse',
+      // 菱形
+      '菱形': 'diamond', '菱形': 'diamond',
+      // 星星
+      '星星': 'star', '星形': 'star', '五角星': 'star', '小星星': 'star',
+      // 线条
+      '线条': 'line', '直线': 'line', '线': 'line', '一条线': 'line', '线段': 'line'
+    };
+
+    // 颜色关键词字典
+    const colorKeywords = {
+      '红': 'red', '红色': 'red', '红彤彤': 'red', '红色的': 'red',
+      '蓝': 'blue', '蓝色': 'blue', '蓝幽幽': 'blue', '蓝色的': 'blue',
+      '绿': 'green', '绿色': 'green', '绿色的': 'green',
+      '黄': 'yellow', '黄色': 'yellow', '黄色的': 'yellow',
+      '黑': 'black', '黑色': 'black', '黑色的': 'black',
+      '白': 'white', '白色': 'white', '白色的': 'white',
+      '橙': 'orange', '橙色': 'orange', '橙色的': 'orange',
+      '紫': 'purple', '紫色': 'purple', '紫色的': 'purple',
+      '粉': 'pink', '粉色': 'pink', '粉色的': 'pink',
+      '灰': 'gray', '灰色': 'gray', '灰色的': 'gray',
+      '棕': 'brown', '棕色': 'brown', '棕色的': 'brown',
+      '青': 'cyan', '青色': 'cyan'
+    };
+
+    // 大小关键词字典
+    const sizeKeywords = {
+      '巨大': 200, '超大': 200, '很大': 180, '比较大': 150,
+      '大': 120, '大的': 120, '中型': 80, '中': 80, '中等': 80,
+      '小': 50, '小的': 50, '比较小': 35, '很小': 35, '迷你': 20, '小迷你': 20
+    };
+
+    // 位置关键词
+    const positionKeywords = [
+      { kw: ['左上角', '左上'], x: 0.25, y: 0.25 },
+      { kw: ['右上角', '右上'], x: 0.75, y: 0.25 },
+      { kw: ['左下角', '左下'], x: 0.25, y: 0.75 },
+      { kw: ['右下角', '右下'], x: 0.75, y: 0.75 },
+      { kw: ['正中间', '中间', '中央', '正中', '中心'], x: 0.5, y: 0.5 },
+      { kw: ['顶部', '最上面', '上面'], x: 0.5, y: 0.15 },
+      { kw: ['底部', '最下面', '下面'], x: 0.5, y: 0.85 },
+      { kw: ['最左边', '最左侧', '左面'], x: 0.15, y: 0.5 },
+      { kw: ['最右边', '最右侧', '右面'], x: 0.85, y: 0.5 }
+    ];
+
+    // 方向词（相对移动）—— 支持 "左"、"右"、"上"、"下"、"左上" 等，以及 "往左"、"朝右"
+    const directionKeywords = {
+      '左': 'left', '左边': 'left', '左面': 'left', '往左': 'left', '向左': 'left',
+      '朝左': 'left', '朝左': 'left', '向左边': 'left',
+      '右': 'right', '右边': 'right', '右面': 'right', '往右': 'right', '向右': 'right',
+      '朝右': 'right', '向右边': 'right',
+      '上': 'up', '上面': 'up', '往上': 'up', '向上': 'up', '朝上': 'up', '向上边': 'up',
+      '下': 'down', '下面': 'down', '往下': 'down', '向下': 'down', '朝下': 'down',
+      '左上': 'topleft', '左上方': 'topleft', '左上角': 'topleft',
+      '左下': 'bottomleft', '左下方': 'bottomleft', '左下角': 'bottomleft',
+      '右上': 'topright', '右上方': 'topright', '右上角': 'topright',
+      '右下': 'bottomright', '右下方': 'bottomright', '右下角': 'bottomright'
+    };
+
+    // 距离词（相对移动步长）
+    const distanceKeywords = {
+      '一点': 20, '一点点': 20, '稍微': 25, '稍微一点': 25,
+      '一些': 50, '一小段': 50, '一小截': 50,
+      '很多': 100, '很大': 100, '一大段': 100, '一大截': 100,
+      '大幅度': 150, '大量': 150, '大幅': 150,
+      '少量': 30
+    };
+
+    // 相对移动动作词（触发 moveRelative 模式）
+    const moveActionKeywords = [
+      '移', '移动', '挪', '挪动', '搬', '搬动', '拉', '推', '拖',
+      '走', '跳', '飞', '滑', '偏移', '平移'
+    ];
+
+    // 动作关键词 —— 包含大量口语变体
+    const actionKeywords = {
+      create: [
+        '画', '画一个', '画个', '画一', '画一个', '画个', '来个', '来一个', '来一',
+        '创建', '新建', '添加', '增加', '整个', '整一个', '搞一个', '搞个',
+        '弄一个', '弄个', '想要一个', '想要个', '要一个', '做一个', '做个',
+        '制作一个', '生成', '生成一个', '给我来个', '给我来一个'
+      ],
+      color: [
+        '变成', '改成', '改为', '换成', '变', '变成', '变成了',
+        '改', '换', '换成', '涂成', '涂色', '染成', '上色'
+      ],
+      move: [
+        '移到', '移到', '移动到', '放到', '搬到', '移', '挪到', '挪',
+        '放', '放到', '搬', '搬到'
+      ],
+      scale: [
+        '放大', '缩小', '缩放', '放大', '缩小', '变大', '变小', '扩大', '扩展'
+      ]
+    };
+
+    // 指代关键词（上/下文引用）
+    const referenceKeywords = [
+      '刚才那个', '刚才', '刚才那', '刚那个', '之前那个',
+      '这个', '那个', '它', '这', '那', '此'
+    ];
+
+    // 澄清回答的方向/位置关键词
+    const clarificationPositionKeywords = [
+      { kw: ['左边', '左面', '最左', '靠左', '最左边', '左边的', '左面的'], dir: 'left' },
+      { kw: ['右边', '右面', '最右', '靠右', '最右边', '右边的', '右面的'], dir: 'right' },
+      { kw: ['上面', '最上面', '上', '上面的', '顶部', '上边'], dir: 'top' },
+      { kw: ['下面', '最下面', '下', '下面的', '底部', '下边'], dir: 'bottom' },
+      { kw: ['左上', '左上角'], dir: 'topleft' },
+      { kw: ['右上', '右上角'], dir: 'topright' },
+      { kw: ['左下', '左下角'], dir: 'bottomleft' },
+      { kw: ['右下', '右下角'], dir: 'bottomright' },
+      { kw: ['中间', '正中', '正中间'], dir: 'center' }
+    ];
+
+    // 澄清回答的序号/大小关键词
+    const clarificationSizeKeywords = [
+      { kw: ['最大', '最大的', '最大那个', '最大的那个', '最大那个'], size: 'largest' },
+      { kw: ['最小', '最小的', '最小那个', '最小的那个', '最小那个'], size: 'smallest' },
+      { kw: ['第一个', '头一个', '首个', '第一个'], size: 'first' },
+      { kw: ['第二个'], size: 'second' },
+      { kw: ['第三个'], size: 'third' },
+      { kw: ['最后一个', '最后那个', '最后的'], size: 'last' },
+      { kw: ['随便', '都可以', '都行', '随便哪个', '随便哪一个'], size: 'any' }
+    ];
+
+    // ========== 画布工具 ==========
+    function getCanvasCenter() { return { x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }; }
+    function getPositionCoords(pos) {
+      return { x: canvas.getWidth() * pos.x, y: canvas.getHeight() * pos.y };
+    }
+
+    // ========== 画布控制功能 ==========
+    function exportImage() {
+      try {
+        const dataURL = canvas.toDataURL({
+          format: 'png',
+          multiplier: 1
+        });
+        const link = document.createElement('a');
+        link.download = 'paint-' + Date.now() + '.png';
+        link.href = dataURL;
+        link.click();
+        return true;
+      } catch (e) {
+        console.error('导出失败', e);
+        return false;
+      }
+    }
+
+    function clearCanvas() {
+      const cmd = new ClearCommand();
+      cmd.execute();
+      pushCommand(cmd);
+      return true;
+    }
+
+    function undoLast() {
+      return popAndUndo();
+    }
+
+    // ========== 预置组合图形模板：返回 fabric.Group ==========
+    function makeGroup(pieces, centerX, centerY, name) {
+      const g = new fabric.Group(pieces, {
+        left: centerX, top: centerY,
+        originX: 'center', originY: 'center',
+        selectable: true
+      });
+      g.name = name;
+      g._comboName = name;
+      return g;
+    }
+
+    function buildSmileyCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: 0, top: 0, originX: 'center', originY: 'center', radius: 100, fill: 'yellow', stroke: 'black', strokeWidth: 3 }),
+        new fabric.Circle({ left: -40, top: -30, originX: 'center', originY: 'center', radius: 15, fill: 'black' }),
+        new fabric.Circle({ left: 40, top: -30, originX: 'center', originY: 'center', radius: 15, fill: 'black' }),
+        new fabric.Path('M -45 30 Q 0 75 45 30', { left: 0, top: 10, originX: 'center', originY: 'center', stroke: 'black', strokeWidth: 6, fill: '', strokeLineCap: 'round' })
+      ];
+      return makeGroup(pieces, centerX, centerY, '笑脸');
+    }
+
+    
+    function buildHouseCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Rect({ left: 0, top: 40, originX: 'center', originY: 'center', width: 200, height: 140, fill: '#D2691E', stroke: 'black', strokeWidth: 3 }),
+        new fabric.Triangle({ left: 0, top: -70, originX: 'center', originY: 'center', width: 240, height: 120, fill: '#B22222', stroke: 'black', strokeWidth: 3 }),
+        new fabric.Rect({ left: 0, top: 80, originX: 'center', originY: 'center', width: 50, height: 80, fill: '#5C2E0A', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: -55, top: 60, originX: 'center', originY: 'center', width: 40, height: 40, fill: '#87CEEB', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: 55, top: 60, originX: 'center', originY: 'center', width: 40, height: 40, fill: '#87CEEB', stroke: 'black', strokeWidth: 2 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '房子');
+    }
+
+    function buildSunCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: 0, top: 0, originX: 'center', originY: 'center', radius: 80, fill: '#FFA500', stroke: 'black', strokeWidth: 3 })
+      ];
+      for (let i = 0; i < 12; i++) {
+        const angle = i * 30 * Math.PI / 180;
+        const x1 = Math.cos(angle) * 90;
+        const y1 = Math.sin(angle) * 90;
+        const x2 = Math.cos(angle) * 130;
+        const y2 = Math.sin(angle) * 130;
+        pieces.push(new fabric.Line([x1, y1, x2, y2], {
+          left: 0, top: 0, originX: 'center', originY: 'center',
+          stroke: '#FF4500', strokeWidth: 5, strokeLineCap: 'round'
+        }));
+      }
+      return makeGroup(pieces, centerX, centerY, '太阳');
+    }
+
+    function buildTreeCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Rect({ left: 0, top: 70, originX: 'center', originY: 'center', width: 40, height: 80, fill: '#8B4513', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: 0, top: -20, originX: 'center', originY: 'center', radius: 80, fill: '#228B22', stroke: 'black', strokeWidth: 2 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '树');
+    }
+
+    function buildRabbitCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Ellipse({ left: 0, top: 80, originX: 'center', originY: 'center', rx: 85, ry: 55, fill: 'white', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: 0, top: -30, originX: 'center', originY: 'center', radius: 70, fill: 'white', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: -30, top: -140, originX: 'center', originY: 'center', rx: 18, ry: 50, fill: 'white', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: 30, top: -140, originX: 'center', originY: 'center', rx: 18, ry: 50, fill: 'white', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: -25, top: -40, originX: 'center', originY: 'center', radius: 8, fill: 'black' }),
+        new fabric.Circle({ left: 25, top: -40, originX: 'center', originY: 'center', radius: 8, fill: 'black' }),
+        new fabric.Circle({ left: 0, top: -10, originX: 'center', originY: 'center', radius: 10, fill: 'pink' }),
+        new fabric.Circle({ left: 75, top: 100, originX: 'center', originY: 'center', radius: 18, fill: 'white', stroke: 'black', strokeWidth: 2 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '兔子');
+    }
+
+    function buildCatCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Ellipse({ left: 0, top: 70, originX: 'center', originY: 'center', rx: 90, ry: 60, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: 0, top: -40, originX: 'center', originY: 'center', radius: 65, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Triangle({ left: -40, top: -105, originX: 'center', originY: 'center', width: 35, height: 45, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Triangle({ left: 40, top: -105, originX: 'center', originY: 'center', width: 35, height: 45, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: -22, top: -45, originX: 'center', originY: 'center', radius: 9, fill: '#228B22' }),
+        new fabric.Circle({ left: 22, top: -45, originX: 'center', originY: 'center', radius: 9, fill: '#228B22' }),
+        new fabric.Triangle({ left: 0, top: -15, originX: 'center', originY: 'center', width: 12, height: 10, fill: 'pink' }),
+        new fabric.Ellipse({ left: 110, top: 40, originX: 'center', originY: 'center', rx: 50, ry: 15, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2, angle: -30 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '猫');
+    }
+
+    function buildFlowerCombo(centerX, centerY) {
+      const pieces = [];
+      for (let i = 0; i < 5; i++) {
+        const angle = (i * 72 - 90) * Math.PI / 180;
+        pieces.push(new fabric.Circle({
+          left: Math.cos(angle) * 40, top: Math.sin(angle) * 40,
+          originX: 'center', originY: 'center',
+          radius: 35, fill: '#FF69B4', stroke: 'black', strokeWidth: 2
+        }));
+      }
+      pieces.push(new fabric.Circle({ left: 0, top: 0, originX: 'center', originY: 'center', radius: 22, fill: 'yellow', stroke: 'black', strokeWidth: 2 }));
+      pieces.push(new fabric.Line([0, -50, 0, 120], { left: 0, top: 80, originX: 'center', originY: 'center', stroke: '#228B22', strokeWidth: 6, strokeLineCap: 'round' }));
+      return makeGroup(pieces, centerX, centerY, '花');
+    }
+
+    function buildCloudCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: -50, top: 10, originX: 'center', originY: 'center', radius: 45, fill: 'white', stroke: '#87CEEB', strokeWidth: 3 }),
+        new fabric.Circle({ left: 0, top: -15, originX: 'center', originY: 'center', radius: 55, fill: 'white', stroke: '#87CEEB', strokeWidth: 3 }),
+        new fabric.Circle({ left: 50, top: 10, originX: 'center', originY: 'center', radius: 45, fill: 'white', stroke: '#87CEEB', strokeWidth: 3 }),
+        new fabric.Circle({ left: -25, top: 30, originX: 'center', originY: 'center', radius: 35, fill: 'white', stroke: '#87CEEB', strokeWidth: 3 }),
+        new fabric.Circle({ left: 25, top: 30, originX: 'center', originY: 'center', radius: 35, fill: 'white', stroke: '#87CEEB', strokeWidth: 3 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '云朵');
+    }
+
+    function buildPersonCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: 0, top: -80, originX: 'center', originY: 'center', radius: 45, fill: '#FFD4A3', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: 0, top: 20, originX: 'center', originY: 'center', width: 80, height: 100, fill: '#4169E1', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: -70, top: 20, originX: 'center', originY: 'center', width: 30, height: 90, fill: '#4169E1', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: 70, top: 20, originX: 'center', originY: 'center', width: 30, height: 90, fill: '#4169E1', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: -25, top: 110, originX: 'center', originY: 'center', width: 30, height: 80, fill: '#333333', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Rect({ left: 25, top: 110, originX: 'center', originY: 'center', width: 30, height: 80, fill: '#333333', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: -15, top: -85, originX: 'center', originY: 'center', radius: 6, fill: 'black' }),
+        new fabric.Circle({ left: 15, top: -85, originX: 'center', originY: 'center', radius: 6, fill: 'black' })
+      ];
+      return makeGroup(pieces, centerX, centerY, '人');
+    }
+
+    function buildFishCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Ellipse({ left: -20, top: 0, originX: 'center', originY: 'center', rx: 90, ry: 55, fill: '#FF8C00', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Triangle({ left: 80, top: 0, originX: 'center', originY: 'center', width: 60, height: 80, fill: '#FF4500', stroke: 'black', strokeWidth: 2, angle: 90 }),
+        new fabric.Circle({ left: -70, top: -10, originX: 'center', originY: 'center', radius: 10, fill: 'white', stroke: 'black', strokeWidth: 1 }),
+        new fabric.Circle({ left: -70, top: -10, originX: 'center', originY: 'center', radius: 5, fill: 'black' })
+      ];
+      return makeGroup(pieces, centerX, centerY, '鱼');
+    }
+
+    function buildMoonCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: 0, top: 0, originX: 'center', originY: 'center', radius: 90, fill: '#FFFACD', stroke: '#DAA520', strokeWidth: 3 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '月亮');
+    }
+
+    function buildHeartCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Circle({ left: -30, top: -10, originX: 'center', originY: 'center', radius: 40, fill: '#FF1493', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: 30, top: -10, originX: 'center', originY: 'center', radius: 40, fill: '#FF1493', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Triangle({ left: 0, top: 45, originX: 'center', originY: 'center', width: 115, height: 90, angle: 180, fill: '#FF1493', stroke: 'black', strokeWidth: 2 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '心');
+    }
+
+    function buildBirdCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Ellipse({ left: 0, top: 0, originX: 'center', originY: 'center', rx: 55, ry: 40, fill: '#00BFFF', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Circle({ left: -45, top: -35, originX: 'center', originY: 'center', radius: 28, fill: '#00BFFF', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Triangle({ left: -80, top: -30, originX: 'center', originY: 'center', width: 25, height: 18, fill: 'orange', stroke: 'black', strokeWidth: 2, angle: -90 }),
+        new fabric.Ellipse({ left: 40, top: -10, originX: 'center', originY: 'center', rx: 55, ry: 45, angle: 30, fill: '#FF69B4', stroke: 'black', strokeWidth: 2 })
+      ];
+      return makeGroup(pieces, centerX, centerY, '鸟');
+    }
+
+    function buildButterflyCombo(centerX, centerY) {
+      const pieces = [
+        new fabric.Ellipse({ left: -100, top: -30, originX: 'center', originY: 'center', rx: 55, ry: 45, angle: 30, fill: '#FF69B4', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: 100, top: -30, originX: 'center', originY: 'center', rx: 55, ry: 45, angle: -30, fill: '#FF69B4', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: -35, top: 30, originX: 'center', originY: 'center', rx: 40, ry: 30, angle: 30, fill: '#FFB6C1', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: 35, top: 30, originX: 'center', originY: 'center', rx: 40, ry: 30, angle: -30, fill: '#FFB6C1', stroke: 'black', strokeWidth: 2 }),
+        new fabric.Ellipse({ left: 0, top: 0, originX: 'center', originY: 'center', rx: 8, ry: 45, fill: 'black' })
+      ];
+      return makeGroup(pieces, centerX, centerY, '蝴蝶');
+    }
+
+    function buildStarCombo(centerX, centerY) {
+      const pieces = [];
+      const starPoints = [];
+      for (let i = 0; i < 10; i++) {
+        const angle = (i * 36 - 90) * Math.PI / 180;
+        const r = (i % 2 === 0) ? 80 : 32;
+        starPoints.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+      }
+      pieces.push(new fabric.Polygon(starPoints, { left: 0, top: 0, originX: 'center', originY: 'center', fill: '#FFD700', stroke: 'black', strokeWidth: 2 }));
+      return makeGroup(pieces, centerX, centerY, '星星');
+    }
+
+    // ========== 组合模板映射 ==========
+    const comboTemplates = {
+      '笑脸': buildSmileyCombo,
+      '微笑': buildSmileyCombo,
+      '房子': buildHouseCombo,
+      '房屋': buildHouseCombo,
+      '太阳': buildSunCombo,
+      '树': buildTreeCombo,
+      '树木': buildTreeCombo,
+      '大树': buildTreeCombo,
+      '兔子': buildRabbitCombo,
+      '小白兔': buildRabbitCombo,
+      '猫': buildCatCombo,
+      '小猫': buildCatCombo,
+      '猫咪': buildCatCombo,
+      '花': buildFlowerCombo,
+      '花朶': buildFlowerCombo,
+      '云': buildCloudCombo,
+      '云朵': buildCloudCombo,
+      '白云': buildCloudCombo,
+      '人': buildPersonCombo,
+      '人物': buildPersonCombo,
+      '小人': buildPersonCombo,
+      '鱼': buildFishCombo,
+      '小鱼': buildFishCombo,
+      '月亮': buildMoonCombo,
+      '心': buildHeartCombo,
+      '爱心': buildHeartCombo,
+      '鸟': buildBirdCombo,
+      '小鸟': buildBirdCombo,
+      '蝴蝶': buildButterflyCombo,
+      '星星': buildStarCombo
+    };
+
+    function getComboTemplate(text) {
+      for (const keyword of Object.keys(comboTemplates)) {
+        if (text.includes(keyword)) return comboTemplates[keyword](canvas.getWidth() / 2, canvas.getHeight() / 2);
+      }
+      return null;
+    }
+
+    function isComboCommand(text) {
+      return Object.keys(comboTemplates).some(keyword => text.includes(keyword));
+    }
+
+    // ========== 图形创建（支持自定义 left/top 位置，否则居中）==========
+    function createShape(type, color, size, left, top) {
+      // 估算最终尺寸（与 switch 中各个 shape 实际尺寸对应）
+      let estiW = 80, estiH = 80;
+      switch (type) {
+        case 'circle': estiW = estiH = size; break;
+        case 'rect': estiW = size * 1.5; estiH = size; break;
+        case 'square': estiW = estiH = size; break;
+        case 'triangle': estiW = size; estiH = size; break;
+        case 'ellipse': estiW = size * 2; estiH = size; break;
+        case 'diamond': estiW = estiH = size; break;
+        case 'star': estiW = estiH = size; break;
+        case 'line': estiW = size; estiH = 20; break;
+      }
+      // 优先使用传入 left/top；否则自动找空位
+      let lx, ty;
+      if (typeof left === 'number' && typeof top === 'number') {
+        lx = left; ty = top;
+      } else {
+        const pos = findEmptyPosition(estiW, estiH);
+        lx = pos.left; ty = pos.top;
+      }
+      // 统一使用全局风格化参数（createShape 内的填充 / strokeWidth 等通过 globalStyle)
+      const shapeOptions = {
+        left: lx,
+        top: ty,
+        originX: 'center',
+        originY: 'center',
+        fill: color || globalStyle.fillOverride || 'blue',
+        stroke: 'black',
+        strokeWidth: globalStyle.strokeWidth || 2
+      };
+      let shape;
+      switch (type) {
+        case 'circle':
+          shape = new fabric.Circle({ ...shapeOptions, radius: size / 2 });
+          break;
+        case 'rect':
+          shape = new fabric.Rect({ ...shapeOptions, width: size * 1.5, height: size });
+          break;
+        case 'square':
+          shape = new fabric.Rect({ ...shapeOptions, width: size, height: size });
+          break;
+        case 'triangle':
+          shape = new fabric.Triangle({ ...shapeOptions, width: size, height: size });
+          break;
+        case 'ellipse':
+          shape = new fabric.Ellipse({ ...shapeOptions, rx: size, ry: size / 2 });
+          break;
+        case 'diamond':
+          shape = new fabric.Polygon([
+            { x: 0, y: -size / 2 },
+            { x: size / 2, y: 0 },
+            { x: 0, y: size / 2 },
+            { x: -size / 2, y: 0 }
+          ], shapeOptions);
+          break;
+        case 'star':
+          const starPoints = [];
+          for (let i = 0; i < 5; i++) {
+            const outerAngle = (i * 72 - 90) * Math.PI / 180;
+            const innerAngle = ((i * 72) + 36 - 90) * Math.PI / 180;
+            starPoints.push({ x: Math.cos(outerAngle) * size / 2, y: Math.sin(outerAngle) * size / 2 });
+            starPoints.push({ x: Math.cos(innerAngle) * size / 4, y: Math.sin(innerAngle) * size / 4 });
+          }
+          shape = new fabric.Polygon(starPoints, shapeOptions);
+          break;
+        case 'line':
+          shape = new fabric.Line([-size / 2, 0, size / 2, 0], {
+            left: lx, top: ty,
+            originX: 'center', originY: 'center',
+            stroke: color || 'black', strokeWidth: 4
+          });
+          break;
+        default: return null;
+      }
+      return shape;
+    }
+
+    // ========== 澄清状态机 ==========
+    let pendingState = null;
+
+    // ========== 解析工具 ==========
+    function extractShape(text) {
+      for (const keyword of Object.keys(shapeKeywords)) {
+        if (text.includes(keyword)) return shapeKeywords[keyword];
+      }
+      return null;
+    }
+
+    function extractColor(text) {
+      for (const keyword of Object.keys(colorKeywords)) {
+        if (text.includes(keyword)) return colorKeywords[keyword];
+      }
+      return null;
+    }
+
+    function extractSize(text) {
+      for (const keyword of Object.keys(sizeKeywords)) {
+        if (text.includes(keyword)) return sizeKeywords[keyword];
+      }
+      return null;
+    }
+
+    function extractPosition(text) {
+      for (const item of positionKeywords) {
+        for (const kw of item.kw) {
+          if (text.includes(kw)) return item;
+        }
+      }
+      return null;
+    }
+
+    // 从文本中识别方向和距离（相对移动）
+    // 匹配 "往左移一点"、"向右挪一些"、"左边移很多"、"往左上移动" 等
+    function extractDirectionMove(text) {
+      // 1) 先找方向词 —— 较长前缀优先匹配（如 "左上" 先于 "左"）
+      const directionOrder = [
+        '左上角', '右上角', '左下角', '右下角',
+        '左上方', '右上方', '左下方', '右下方',
+        '左上', '右上', '左下', '右下',
+        '往左边', '往左边', '向左边', '向右边',
+        '往左', '向右', '往左', '向右', '朝左', '朝右',
+        '左边', '右面', '左面', '右边',
+        '往上', '向下', '往上', '向下', '朝上', '朝下',
+        '上面', '下面', '上边', '下边',
+        '左', '右', '上', '下'
+      ];
+      let direction = null;
+      for (const kw of directionOrder) {
+        if (text.includes(kw)) {
+          // 映射到内部方向名
+          for (const dkw of Object.keys(directionKeywords)) {
+            if (kw.includes(dkw)) {
+              direction = directionKeywords[dkw];
+              break;
+            }
+          }
+          if (direction) break;
+        }
+      }
+
+      // 2) 再找距离词 —— 较长前缀优先匹配（如 "一点点" 先于 "一点"）
+      const distanceOrder = [
+        '一点点', '稍微一点', '稍微', '一点',
+        '一些', '一小段', '一小截',
+        '很多', '很大', '一大段', '一大截',
+        '大幅度', '大量', '大幅',
+        '少量'
+      ];
+      let step = null;
+      for (const kw of distanceOrder) {
+        if (text.includes(kw)) {
+          step = distanceKeywords[kw];
+          break;
+        }
+      }
+
+      // 3) 检测是否是"相对移动"指令（与 "移到右上角"这种绝对移动区分开）
+      //    - 不含绝对位置关键词（"角"、"中间"、"最..."、"顶部"、"底部"）
+      const isAbsoluteMove = /(角|中间|中央|最上面|最下面|最左边|最右边|最左|最右|顶部|底部|中间|中心)/.test(text);
+
+      //    - 需要有方向词，且：含移动动作 或 含距离词
+      const hasMoveAction = moveActionKeywords.some(kw => text.includes(kw));
+
+      if (direction && (hasMoveAction || step !== null) && !isAbsoluteMove) {
+        return { direction, step: step || 30 };
+      }
+      return null;
+    }
+
+    function isDirectionMove(text) {
+      return extractDirectionMove(text) !== null;
+    }
+
+    function hasReference(text) {
+      for (const kw of referenceKeywords) {
+        if (text.includes(kw)) return true;
+      }
+      return false;
+    }
+
+    function hasCreateAction(text) { return actionKeywords.create.some(kw => text.includes(kw)); }
+    function hasColorAction(text) { return actionKeywords.color.some(kw => text.includes(kw)); }
+    function hasMoveAction(text) { return actionKeywords.move.some(kw => text.includes(kw)); }
+    function hasScaleAction(text) { return actionKeywords.scale.some(kw => text.includes(kw)); }
+
+    // 按 shape+color+size 查找画布上所有候选对象（支持 fabric.Group）
+    // sizeFilter: 'large' | 'small' | 'medium' | null
+    function findCandidateObjects(shapeType, color, sizeFilter) {
+      const objects = canvas.getObjects();
+      return objects.filter(obj => {
+        // Group 对象：检查 name / _comboName / 内部子对象的 fill / type
+        if (obj.type === 'group') {
+          const n = (obj.name || obj._comboName || '').toString();
+          // 若有明确 name（如 "房子"、"兔子"、"笑脸"）且匹配 shape 关键词或 color 则通过
+          if (shapeType) {
+            const typeName = shapeType || '';
+            // 检查组合名是否包含 shape 中文字（比如 "太阳"、"月亮"、"星星" 可能由 shape 匹配）
+            // 或者：把组合当作 "complex" 的形状 —— 不进行严格类型匹配，只检查子对象是否有匹配
+            if (n.length > 0) {
+              // 如果用户说的是 "兔子"、"房子" 这种组合词，可能由 shape 变量是 "兔子"/"房子"
+              // 我们允许 group.name 包含的任何关键字
+              if (n.includes(shapeType)) {
+                // 匹配
+              } else {
+                // 检查子对象是否有匹配
+                let subMatch = false;
+                if (typeof obj.getObjects === 'function') {
+                  try {
+                    const subs = obj.getObjects();
+                    for (let i = 0; i < subs.length; i++) {
+                      const s = subs[i];
+                      if ((shapeType === 'circle' && s.type === 'circle') ||
+                          (shapeType === 'rect' && s.type === 'rect') ||
+                          (shapeType === 'square' && s.type === 'rect') ||
+                          (shapeType === 'triangle' && s.type === 'triangle') ||
+                          (shapeType === 'ellipse' && s.type === 'ellipse') ||
+                          (shapeType === 'line' && s.type === 'line') ||
+                          (shapeType === 'diamond' && s.type === 'polygon') ||
+                          (shapeType === 'star' && s.type === 'polygon') ||
+                          (shapeType === 'path' && s.type === 'path')) {
+                        subMatch = true; break;
+                      }
+                    }
+                  } catch (_) { }
+                }
+                if (!subMatch) return false;
+              }
+            } else {
+              // 没有 name 的 group：检查子对象是否有匹配
+              let subMatch = false;
+              if (typeof obj.getObjects === 'function') {
+                try {
+                  const subs = obj.getObjects();
+                  for (let i = 0; i < subs.length; i++) {
+                    const s = subs[i];
+                    if ((shapeType === 'circle' && s.type === 'circle') ||
+                        (shapeType === 'rect' && s.type === 'rect') ||
+                        (shapeType === 'triangle' && s.type === 'triangle') ||
+                        (shapeType === 'ellipse' && s.type === 'ellipse') ||
+                        (shapeType === 'line' && s.type === 'line') ||
+                        (shapeType === 'diamond' && s.type === 'polygon') ||
+                        (shapeType === 'star' && s.type === 'polygon') ||
+                        (shapeType === 'path' && s.type === 'path')) {
+                      subMatch = true; break;
+                    }
+                  }
+                } catch (_) { }
+              }
+              if (!subMatch) return false;
+            }
+          }
+          if (color) {
+            if (typeof obj.getObjects === 'function') {
+              try {
+                const subs = obj.getObjects();
+                let colorMatch = false;
+                for (let i = 0; i < subs.length; i++) if (subs[i].fill === color) { colorMatch = true; break; }
+                if (!colorMatch) return false;
+              } catch (_) { return false; }
+            } else return false;
+          }
+          if (sizeFilter) {
+            const objSize = Math.max(
+              (obj.width || 80) * (obj.scaleX || 1),
+              (obj.height || 80) * (obj.scaleY || 1)
+            );
+            if (sizeFilter === 'large' && objSize < 100) return false;
+            if (sizeFilter === 'small' && objSize > 70) return false;
+          }
+          return true;
+        }
+        // 普通对象
+        if (shapeType) {
+          const typeMatches =
+            (shapeType === 'circle' && obj.type === 'circle') ||
+            (shapeType === 'rect' && obj.type === 'rect') ||
+            (shapeType === 'square' && obj.type === 'rect') ||
+            (shapeType === 'triangle' && obj.type === 'triangle') ||
+            (shapeType === 'ellipse' && obj.type === 'ellipse') ||
+            (shapeType === 'line' && obj.type === 'line') ||
+            (shapeType === 'diamond' && obj.type === 'polygon') ||
+            (shapeType === 'star' && obj.type === 'polygon') ||
+            (shapeType === 'path' && obj.type === 'path');
+          if (!typeMatches) return false;
+        }
+        if (color && obj.fill !== color) return false;
+        if (sizeFilter) {
+          const objSize = Math.max(
+            (obj.width || 80) * (obj.scaleX || 1),
+            (obj.height || 80) * (obj.scaleY || 1)
+          );
+          if (sizeFilter === 'large' && objSize < 100) return false;
+          if (sizeFilter === 'small' && objSize > 70) return false;
+        }
+        return true;
+      });
+    }
+
+    // 从文本中检测尺寸限定词："大"、"小"、"巨大" 等
+    function extractSizeFilter(text) {
+      const bigKw = ['巨大', '超大', '很大', '大的', '比较大', '较大'];
+      const smallKw = ['很小', '迷你', '小的', '比较小', '较小'];
+      for (const kw of bigKw) if (text.includes(kw)) return 'large';
+      for (const kw of smallKw) if (text.includes(kw)) return 'small';
+      return null;
+    }
+
+    // 从候选中根据方向/位置提示挑选
+    function pickByClarification(clarText, candidates) {
+      if (!candidates || candidates.length === 0) return null;
+
+      // 方向提示
+      for (const item of clarificationPositionKeywords) {
+        if (item.kw.some(kw => clarText.includes(kw))) {
+          const xHalf = canvas.getWidth() / 2;
+          const yHalf = canvas.getHeight() / 2;
+          const filtered = candidates.filter(o => {
+            switch (item.dir) {
+              case 'left': return o.left <= xHalf;
+              case 'right': return o.left >= xHalf;
+              case 'top': return o.top <= yHalf;
+              case 'bottom': return o.top >= yHalf;
+              case 'topleft': return o.left <= xHalf && o.top <= yHalf;
+              case 'topright': return o.left >= xHalf && o.top <= yHalf;
+              case 'bottomleft': return o.left <= xHalf && o.top >= yHalf;
+              case 'bottomright': return o.left >= xHalf && o.top >= yHalf;
+              case 'center': return Math.abs(o.left - xHalf) < canvas.getWidth() * 0.25 &&
+                                Math.abs(o.top - yHalf) < canvas.getHeight() * 0.25;
+            }
+            return true;
+          });
+          if (filtered.length > 0) return filtered[0];
+        }
+      }
+
+      // 大小/序号提示
+      for (const item of clarificationSizeKeywords) {
+        if (item.kw.some(kw => clarText.includes(kw))) {
+          const sortedBySize = candidates.slice().sort((a, b) => {
+            const sizeA = (a.width || 100) * (a.scaleX || 1) * (a.height || 100) * (a.scaleY || 1);
+            const sizeB = (b.width || 100) * (b.scaleX || 1) * (b.height || 100) * (b.scaleY || 1);
+            return sizeB - sizeA;
+          });
+          switch (item.size) {
+            case 'largest': return sortedBySize[0];
+            case 'smallest': return sortedBySize[sortedBySize.length - 1];
+            case 'first': return candidates[0];
+            case 'second': return candidates[1] || candidates[0];
+            case 'third': return candidates[2] || candidates[0];
+            case 'last': return candidates[candidates.length - 1];
+            case 'any': return candidates[0];
+          }
+        }
+      }
+
+      return candidates[0];
+    }
+
+    function buildClarificationPrompt(shape, color, count) {
+      const shapeName = shapeMap(shape);
+      const colorName = colorMap(color);
+      const objectDesc = color ? `${colorName}${shapeName}` : shapeName;
+      const dirHint = count === 2
+        ? '请指定左边还是右边那个'
+        : '请指定方向或说最大最小第几个';
+      return `画布上有${count}个${objectDesc}，${dirHint}`;
+    }
+
+    // ========== 碰撞检测：自动找空位 ==========
+    function getObjectBounds(obj) {
+      // 兼容普通对象与 Group：统一返回 AABB 盒子
+      const cw = (obj.width || 100) * (obj.scaleX || 1);
+      const ch = (obj.height || 100) * (obj.scaleY || 1);
+      // obj.left / top 在我们代码里通常是中心，但某些组可能是左上角 —— 用 getBoundingRect 最保险
+      if (typeof obj.getBoundingRect === 'function') {
+        try {
+          const r = obj.getBoundingRect();
+          return { left: r.left, top: r.top, width: r.width, height: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+        } catch (_) { }
+      }
+      return {
+        left: obj.left - cw / 2,
+        top: obj.top - ch / 2,
+        width: cw,
+        height: ch,
+        cx: obj.left,
+        cy: obj.top
+      };
+    }
+
+    function isOverlapping(newBox, padding) {
+      padding = typeof padding === 'number' ? padding : 30;
+      const objects = canvas.getObjects();
+      const expanded = {
+        left: newBox.left - padding,
+        top: newBox.top - padding,
+        right: newBox.left + newBox.width + padding,
+        bottom: newBox.top + newBox.height + padding
+      };
+      for (let i = 0; i < objects.length; i++) {
+        const b = getObjectBounds(objects[i]);
+        if (!(expanded.right < b.left ||
+              expanded.left > b.left + b.width ||
+              expanded.bottom < b.top ||
+              expanded.top > b.top + b.height)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function findEmptyPosition(width, height, maxAttempts) {
+      const attempts = typeof maxAttempts === 'number' ? maxAttempts : 20;
+      const objects = canvas.getObjects();
+      if (objects.length === 0) {
+        // 画布为空：直接放回中心
+        return { left: canvas.getWidth() / 2, top: canvas.getHeight() / 2, centered: true };
+      }
+      const padding = 40;
+      for (let i = 0; i < attempts; i++) {
+        const left = width / 2 + 60 + Math.random() * (canvas.getWidth() - width - 120);
+        const top = height / 2 + 60 + Math.random() * (canvas.getHeight() - height - 120);
+        const testBox = { left: left - width / 2, top: top - height / 2, width: width, height: height };
+        if (!isOverlapping(testBox, padding)) {
+          return { left: left, top: top, centered: false };
+        }
+      }
+      // 找不到空位，尝试按行堆叠：在最近对象的右方 / 下方
+      let best = { left: canvas.getWidth() - width / 2 - 50, top: canvas.getHeight() - height / 2 - 50 };
+      let minDist = Infinity;
+      for (let i = 0; i < objects.length; i++) {
+        const b = getObjectBounds(objects[i]);
+        const candidates = [
+          { left: b.left + b.width + width / 2 + padding, top: b.cy },
+          { left: b.left - width / 2 - padding, top: b.cy },
+          { left: b.cx, top: b.top + b.height + height / 2 + padding },
+          { left: b.cx, top: b.top - height / 2 - padding }
+        ];
+        for (let j = 0; j < candidates.length; j++) {
+          const c = candidates[j];
+          if (c.left < width / 2 + 20 || c.left > canvas.getWidth() - width / 2 - 20) continue;
+          if (c.top < height / 2 + 20 || c.top > canvas.getHeight() - height / 2 - 20) continue;
+          const testBox = { left: c.left - width / 2, top: c.top - height / 2, width: width, height: height };
+          if (!isOverlapping(testBox, 20)) {
+            const d = Math.abs(c.left - canvas.getWidth() / 2) + Math.abs(c.top - canvas.getHeight() / 2);
+            if (d < minDist) {
+              minDist = d;
+              best = { left: c.left, top: c.top };
+            }
+          }
+        }
+      }
+      return { left: best.left, top: best.top, centered: false };
+    }
+
+    // ========== Group 识别：支持通过 name / 形状 / 颜色 匹配 ==========
+    function groupMatchesKeyword(group, text) {
+      if (!group) return false;
+      // 优先检查自定义 name（如 "房子" / "兔子" 等组合图形）
+      const name = group.name || group._comboName;
+      if (name && text.includes(name)) return true;
+      // 若是 fabric.Group，检查其内部对象的整体形状（最多对象的形状）
+      if (group.type === 'group' && typeof group.getObjects === 'function') {
+        try {
+          const subs = group.getObjects();
+          const shapeCount = { circle: 0, rect: 0, triangle: 0, ellipse: 0, polygon: 0, line: 0, path: 0 };
+          let hasFill = null;
+          for (let i = 0; i < subs.length; i++) {
+            const t = subs[i].type;
+            if (shapeCount[t] !== undefined) shapeCount[t]++;
+            if (!hasFill && subs[i].fill) hasFill = subs[i].fill;
+          }
+          // 判断最常见形状是否匹配关键词
+          const color = extractColor(text);
+          if (color && hasFill === color) return true;
+          const shape = extractShape(text);
+          if (shape && shapeCount[shape] > 0) return true;
+        } catch (_) { }
+      }
+      return false;
+    }
+
+    function objectMatchesKeyword(obj, text) {
+      if (!obj) return false;
+      // 组合对象优先
+      if (obj.type === 'group') return groupMatchesKeyword(obj, text);
+      // 单个对象：普通属性匹配
+      const shape = extractShape(text);
+      const color = extractColor(text);
+      const shapeTypes = { circle: 'circle', rect: 'rect', square: 'rect', triangle: 'triangle', ellipse: 'ellipse', diamond: 'polygon', star: 'polygon', line: 'line' };
+      let match = true;
+      if (shape) {
+        if (obj.type !== shapeTypes[shape]) match = false;
+      }
+      if (match && color) {
+        if (obj.fill !== color) match = false;
+      }
+      return match;
+    }
+
+    function isColorModify(text) {
+      const match1 = hasColorAction(text);
+      const match2 = extractColor(text) !== null;
+      const match3 = !hasCreateAction(text);
+      return match1 && match2 && match3;
+    }
+
+    function isMove(text) {
+      return hasMoveAction(text) && extractPosition(text) !== null;
+    }
+
+    function isScale(text) {
+      return hasScaleAction(text) && !hasCreateAction(text);
+    }
+
+    function extractScaleFactor(text) {
+      const m = text.match(/放大\s*(\d+(?:\.\d+)?)\s*倍/);
+      if (m && m[1]) return parseFloat(m[1]);
+      if (text.includes('放大一倍') || text.includes('放大1倍')) return 2;
+      if (text.includes('放大两倍') || text.includes('放大2倍') || text.includes('放大两倍')) return 2;
+      if (text.includes('放大三倍') || text.includes('放大3倍')) return 3;
+      if (text.includes('放大')) return 1.5;
+      if (text.includes('缩小')) return 0.5;
+      return null;
+    }
+
+    function selectByShape(type) {
+      const objects = canvas.getObjects();
+      for (let i = objects.length - 1; i >= 0; i--) {
+        const obj = objects[i];
+        const typeMatches =
+          (type === 'circle' && obj.type === 'circle') ||
+          (type === 'rect' && obj.type === 'rect') ||
+          (type === 'square' && obj.type === 'rect') ||
+          (type === 'triangle' && obj.type === 'triangle') ||
+          (type === 'ellipse' && obj.type === 'ellipse') ||
+          (type === 'line' && obj.type === 'line') ||
+          (type === 'diamond' && obj.type === 'polygon') ||
+          (type === 'star' && obj.type === 'polygon') ||
+          (type === 'path' && obj.type === 'path');
+        if (typeMatches) return obj;
+      }
+      return null;
+    }
+
+    // ========== 指令执行主逻辑 ==========
+    // 统一的"找对象"辅助：根据指令中提到的 shape/color/reference 找目标
+    // 若找到多个 → 返回 { ambiguous: true, candidates } 供上层进入澄清
+    // 若找到一个 → 返回 { target }
+    // 没有指定明确过滤 → 使用选中对象/最近创建对象
+    function determineTarget(text, shape, color, sizeFilter) {
+      // 明确引用："这个"、"那个"、"刚才那个"
+      if (hasReference(text)) {
+        const t = selectedObject || lastCreatedObject;
+        return t ? { target: t, candidates: [t] } : { ambiguous: false, candidates: [], target: null };
+      }
+
+      // 明确指定了形状或颜色或大小 → 精确查找
+      if (shape || color || sizeFilter) {
+        const candidates = findCandidateObjects(shape, color, sizeFilter);
+        if (candidates.length === 0) return { ambiguous: false, candidates: [], target: null };
+        if (candidates.length === 1) return { target: candidates[0], candidates };
+        return { ambiguous: true, candidates, target: null };
+      }
+
+      // 没有指定任何属性 → 使用回退逻辑
+      const fallback = getTargetObject();
+      return fallback ? { target: fallback, candidates: [fallback] } : { ambiguous: false, candidates: [], target: null };
+    }
+
+    // 相对移动：按方向 + 距离移动某个对象，并进行边界裁剪
+    function moveRelative(obj, direction, step) {
+      if (!obj) return;
+      const dxMap = { left: -1, right: 1, topleft: -0.707, topright: 0.707, bottomleft: -0.707, bottomright: 0.707, up: 0, down: 0 };
+      const dyMap = { top: -1, bottom: 1, topleft: -0.707, topright: -0.707, bottomleft: 0.707, bottomright: 0.707, up: -1, down: 1, left: 0, right: 0 };
+      const dx = (dxMap[direction] !== undefined ? dxMap[direction] : 0) * step;
+      const dy = (dyMap[direction] !== undefined ? dyMap[direction] : 0) * step;
+      obj.set('left', obj.left + dx);
+      obj.set('top', obj.top + dy);
+
+      // 边界限制：保证对象不超出画布可视范围（考虑对象自身宽高）
+      const objW = (obj.width || 80) * (obj.scaleX || 1);
+      const objH = (obj.height || 80) * (obj.scaleY || 1);
+      const cw = canvas.getWidth();
+      const ch = canvas.getHeight();
+      if (obj.left < 0) obj.set('left', 0);
+      if (obj.top < 0) obj.set('top', 0);
+      if (obj.left + objW > cw) obj.set('left', cw - objW);
+      if (obj.top + objH > ch) obj.set('top', ch - objH);
+      obj.setCoords();
+      canvas.renderAll();
+    }
+
+    function directionName(direction) {
+      const map = { left: '左', right: '右', up: '上', down: '下', top: '上', bottom: '下', topleft: '左上', topright: '右上', bottomleft: '左下', bottomright: '右下' };
+      return map[direction] || '指定方向';
+    }
+
+    // ========== 基于参照物的位置解析 ==========
+    // 检测模式: "把A放到B的左边/右边/上面/下面/旁边"
+    //           "让圆形在长方形的右边"
+    //           "圆形放到红色的圆下方"
+    function extractRelativePositionCommand(text) {
+      // 相对位置关键词（按长度降序排列避免部分匹配）
+      const relKeywords = [
+        '上方', '下方', '左边', '右边', '左侧', '右侧',
+        '上边', '下边', '上面', '下面',
+        '上方', '下方', '旁边', '左侧', '右侧'
+      ];
+      // 动作关键词
+      const actionKws = ['放到', '放在', '移到', '移到', '放在', '放到',
+                         '在', '放在', '放到', '画到', '放到', '放在'];
+
+      // 找参照物位置关系
+      let relPos = null;
+      let relPosIndex = -1;
+      for (const kw of relKeywords) {
+        const idx = text.indexOf(kw);
+        if (idx !== -1 && (relPosIndex === -1 || idx < relPosIndex)) {
+          relPosIndex = idx;
+          relPos = kw;
+        }
+      }
+      if (!relPos) return null;
+
+      // 把 "上方/下方/左边/右边/旁边" 映射到方向
+      const relPosMap = {
+        '上方': 'above', '上方': 'above', '上边': 'above', '上面': 'above',
+        '下方': 'below', '下方': 'below', '下边': 'below', '下面': 'below',
+        '左边': 'leftOf', '左侧': 'leftOf',
+        '右边': 'rightOf', '右侧': 'rightOf',
+        '旁边': 'beside'
+      };
+      const relDir = relPosMap[relPos] || 'beside';
+
+      // 提取参照物描述（在 relPos 之前的部分）
+      const beforeRef = text.substring(0, relPosIndex);
+      const refText = beforeRef.replace(/^(把|让|把|把|把)/, '').trim();
+      if (!refText) return null;
+
+      // 提取要移动的对象（在 relPos 之后的部分，或者整个句子的开头）
+      // 常见模式: "把A放到B的xxx" / "让A在B的xxx"
+      let targetText = '';
+      // 尝试从整个句子中找对象描述
+      const afterPattern = text.substring(relPosIndex + relPos.length);
+      // 去掉 "的" 等助词
+      targetText = afterPattern.replace(/^(的|那)/, '').trim();
+      if (!targetText) {
+        // 尝试从头找: "把[对象]放到..."
+        const match = text.match(/^[把让把]?([^{relPos}]+)放到/);
+        if (match) targetText = match[1].trim();
+      }
+
+      // 如果还是没找到，尝试从 "把" 到 "放" 之间提取
+      if (!targetText) {
+        const putIdx = text.indexOf('放');
+        if (putIdx !== -1) {
+          const between = text.substring(0, putIdx);
+          targetText = between.replace(/^[把让]/, '').trim();
+        }
+      }
+
+      if (!targetText && refText) {
+        // 最后尝试: "圆形在长方形的右边" → 圆形是对象，长方形是参照
+        return null; // 这种模式交给 LLM
+      }
+
+      if (!targetText || !refText) return null;
+
+      return {
+        targetText,
+        refText,
+        relativeDir: relDir,
+        confidence: targetText && refText ? 0.88 : 0.3
+      };
+    }
+
+    // 基于参照物计算并移动目标对象
+    function moveNearReference(targetObj, refObj, relativeDir, offset = 20) {
+      if (!targetObj || !refObj) return false;
+
+      // 获取参照物的边界（考虑缩放）
+      const ref = getObjectBounds(refObj);
+      // 获取目标物的尺寸（考虑缩放）
+      const tgt = getObjectBounds(targetObj);
+
+      let newLeft = targetObj.left;
+      let newTop = targetObj.top;
+
+      switch (relativeDir) {
+        case 'rightOf':
+          // 在参照物右边：left = ref.right + gap
+          newLeft = ref.left + ref.width / 2 + tgt.width / 2 + offset;
+          newTop = ref.top;
+          break;
+        case 'leftOf':
+          // 在参照物左边
+          newLeft = ref.left - ref.width / 2 - tgt.width / 2 - offset;
+          newTop = ref.top;
+          break;
+        case 'above':
+          // 在参照物上方
+          newLeft = ref.left;
+          newTop = ref.top - ref.height / 2 - tgt.height / 2 - offset;
+          break;
+        case 'below':
+          // 在参照物下方
+          newLeft = ref.left;
+          newTop = ref.top + ref.height / 2 + tgt.height / 2 + offset;
+          break;
+        case 'beside':
+          // 旁边：优先放右边，如果右边空间不够则放左边
+          newLeft = ref.left + ref.width / 2 + tgt.width / 2 + offset;
+          newTop = ref.top;
+          break;
+        case 'inside':
+          // 在参照物内部（居中）
+          newLeft = ref.left;
+          newTop = ref.top;
+          break;
+        case 'center':
+          // 和参照物中心对齐
+          newLeft = ref.left;
+          newTop = ref.top;
+          break;
+      }
+
+      // 边界检查
+      const cw = canvas.getWidth();
+      const ch = canvas.getHeight();
+      newLeft = Math.max(tgt.width / 2, Math.min(cw - tgt.width / 2, newLeft));
+      newTop = Math.max(tgt.height / 2, Math.min(ch - tgt.height / 2, newTop));
+
+      // 记录旧位置用于撤销
+      const cmd = new TransformCommand(targetObj, newLeft, newTop, null, null, null);
+      cmd.oldLeft = targetObj.left;
+      cmd.oldTop = targetObj.top;
+      cmd.execute();
+      pushCommand(cmd);
+      return true;
+    }
+
+    // 获取对象的实际边界（考虑缩放）
+    function getObjectBounds(obj) {
+      const w = (obj.width || 80) * (obj.scaleX || 1);
+      const h = (obj.height || 80) * (obj.scaleY || 1);
+      return {
+        left: obj.left,
+        top: obj.top,
+        width: w,
+        height: h,
+        right: obj.left + w,
+        bottom: obj.top + h,
+        cx: obj.left,
+        cy: obj.top
+      };
+    }
+
+    // 找到参照物描述对应的对象
+    function findReferenceObject(refText) {
+      if (!refText) return null;
+      const shape = extractShape(refText);
+      const color = extractColor(refText);
+      const sizeFilter = extractSizeFilter(refText);
+      const decision = determineTarget(refText, shape, color, sizeFilter);
+      return decision.target || decision.candidates?.[0] || null;
+    }
+
+    // ========== LLM 指令解析（通义千问）==========
+    const LLM_URL = 'http://localhost:3000';
+    const LLM_TIMEOUT_MS = 20000; // 20 秒（qwen-turbo 一般 5-12 秒返回）
+    const llmCache = new Map();
+
+    // 从模型返回文本中提取第一个合法 JSON（对象或数组）
+    // 处理: 纯 JSON、```json ... ```、"好的。JSON如下：\n{...}"、中文夹杂、截断等
+    function extractJSON(text) {
+      if (!text) return null;
+      const cleaned = text.trim();
+
+      // 1) 整个文本本身就是合法 JSON
+      if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
+        try { return JSON.parse(cleaned); } catch (_) {}
+      }
+
+      // 2) 外层是 markdown 代码块（```json ... ```、``` ... ```）
+      try {
+        const fenced = cleaned.match(/```(?:json|JSON)?[\s\r\n]*([\s\S]+?)```/i);
+        if (fenced && fenced[1]) {
+          const body = fenced[1].trim();
+          if (body.startsWith('{') || body.startsWith('[')) {
+            try { return JSON.parse(body); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+
+      // 3) 去掉所有 ``` 标记后尝试
+      const stripped = cleaned.replace(/```json/gi, '').replace(/```/g, '').trim();
+      if (stripped.length > 0 && (stripped[0] === '{' || stripped[0] === '[')) {
+        try { return JSON.parse(stripped); } catch (_) {}
+      }
+
+      // 4) 在文本中找第一个 { 或 [，并找出匹配的结束括号（考虑字符串与转义）
+      const findBalanced = (str, open, close) => {
+        const idx = str.indexOf(open);
+        if (idx < 0) return null;
+        let depth = 1, i = idx + 1;
+        let inStr = false, strCh = '';
+        let inEscape = false;
+        while (i < str.length && depth > 0) {
+          const ch = str[i];
+          if (inStr) {
+            if (inEscape) { inEscape = false; }
+            else if (ch === '\\') { inEscape = true; }
+            else if (ch === strCh) { inStr = false; }
+            i++; continue;
+          }
+          if (ch === '"') { inStr = true; strCh = ch; i++; continue; }
+          if (ch === open) depth++;
+          else if (ch === close) depth--;
+          if (depth === 0) return str.slice(idx, i + 1);
+          i++;
+        }
+        return null;
+      };
+
+      let candidate = findBalanced(cleaned, '{', '}');
+      if (candidate) {
+        try { return JSON.parse(candidate); } catch (_) {}
+      }
+      candidate = findBalanced(cleaned, '[', ']');
+      if (candidate) {
+        try { return JSON.parse(candidate); } catch (_) {}
+      }
+
+      // 5) 兜底：首个 { 到最后一个 } （处理截断的 JSON）
+      const firstOB = cleaned.indexOf('{');
+      const lastCB = cleaned.lastIndexOf('}');
+      if (firstOB >= 0 && lastCB > firstOB) {
+        try { return JSON.parse(cleaned.slice(firstOB, lastCB + 1)); } catch (_) {}
+      }
+      const firstOS = cleaned.indexOf('[');
+      const lastCS = cleaned.lastIndexOf(']');
+      if (firstOS >= 0 && lastCS > firstOS) {
+        try { return JSON.parse(cleaned.slice(firstOS, lastCS + 1)); } catch (_) {}
+      }
+      return null;
+    }
+
+    async function callLLM(userText) {
+      if (llmCache.has(userText)) return llmCache.get(userText);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+
+      try {
+        const systemPrompt = buildSystemPrompt();
+
+        const response = await fetch(LLM_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "qwen-turbo",
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userText }
+            ],
+            temperature: 0.2,
+            max_tokens: 2048
+          }),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+        if (!response.ok) {
+          const txt = await response.text();
+          console.warn('[LLM] HTTP 错误:', response.status, txt.slice(0, 300));
+          return null;
+        }
+
+        const data = await response.json();
+        const content = data?.choices?.[0]?.message?.content?.trim();
+        if (!content) {
+          console.warn('[LLM] 回复为空');
+          return null;
+        }
+        console.log('[LLM 原始内容]:', content.slice(0, 600));
+
+        const parsed = extractJSON(content);
+        if (!parsed) {
+          console.warn('[LLM] JSON 提取失败，完整回复:', content);
+          return null;
+        }
+
+        llmCache.set(userText, parsed);
+        return parsed;
+      } catch (err) {
+        clearTimeout(timeoutId);
+        if (err?.name === 'AbortError') {
+          console.warn('[LLM] 请求超时（超过 ' + (LLM_TIMEOUT_MS / 1000) + ' 秒）');
+          return null;
+        }
+        console.warn('[LLM] 调用失败:', err?.message || err);
+        return null;
+      }
+    }
+
+    function buildSystemPrompt() {
+      return [
+        '你是一个"绘画创作规划器"，只输出纯 JSON，不要任何解释文字、前缀、后缀或代码块标记。',
+        '',
+        '画布规格：宽 1200 像素，高 800 像素，左上角为原点。所有对象的 left/top 表示该对象自身的中心点。',
+        '',
+        '输出结构（顶层必须是一个 JSON 对象）：',
+        '{',
+        '  "scene": "一句话概述（可省略）",',
+        '  "elements": [',
+        '    { "action": "create", "name": "唯一名字，如 天空/屋顶/太阳", "shape": "circle|rect|triangle|line|ellipse|star|diamond", "fill": "red", "radius": 100, "left": 600, "top": 400 },',
+        '    { "action": "sketch", "name": "唯一名字", "keyword": "兔子|猫|树|鱼|蝴蝶|心形|云朵|星星", "size": 220, "left": 600, "top": 400 }',
+        '  ],',
+        '  "layering": ["天空", "太阳", "小屋", "树"]',
+        '}',
+        '',
+        'layering 数组表示叠加顺序：前面的先画（底层），后面的后画（覆盖在前面）。',
+        '',
+        '动作与参数：',
+        '- create：基础形状。必填: action, name, shape, fill, left, top；可选: stroke, strokeWidth, radius 或 width+height',
+        '- sketch：简笔画（优先于拆成基础形状），必填 keyword：兔子|猫|树|鱼|蝴蝶|心形|云朵|星星',
+        '- modify：{ "target": "对象名字|last|它|这个|那个", "property": "fill|scaleX|left|top|angle|opacity", "value": "新值" }',
+        '- move_relative：{ "direction": "右|左|上|下|左上|左下|右上|右下", "step": 60 }',
+        '- move_absolute：{ "position": "左上角|右上角|底部|居中|正中央", "margin": 80 }',
+        '- bringToFront / sendToBack：{ "target": "对象名字" }',
+        '- delete：{ "target": "对象名字" }',
+        '- clear：{}',
+        '',
+        '严格规则（10 条）：',
+        '1. 只返回一个合法的 JSON 对象，绝对不要其他任何文字 —— 不要"好的"、"明白"、"如下"、不要代码块标记、不要注释。',
+        '2. "兔子/猫/树/鱼/蝴蝶/心形/云朵/星星/爱心/云" —— 永远使用 sketch 动作（通过 keyword 命中），不要拆成基础形状。',
+        '3. 复杂对象（如房子、小屋、山、太阳）拆成多个 create 命令（屋顶三角形 + 墙体矩形 + 门矩形），每个命令一个唯一 name。',
+        '4. 每个元素必须有唯一的 name 字段（如 "红色的圆"、"小屋屋顶"），后续引用时用这个名字。',
+        '5. 用户说"它"、"这个"、"那个"、"把它" 时 —— target 使用 "last"。',
+        '6. 合理分布位置，避免大面积重叠；居中对象大约 left: 600, top: 400。',
+        '7. fill 使用标准英文颜色（red/blue/green/yellow/white/orange/pink/purple/black/brown/cyan/gray）或 #RRGGBB。',
+        '8. layering 数组按"先画的在底层"顺序排列。',
+        '9. 输出必须是合法 JSON：字段名与字符串使用双引号，不要尾部逗号，不要在 JSON 中写注释。',
+        '10. 如果指令无法理解 —— 返回 { "elements": [], "scene": "未识别" }，不要返回 "clarify" 或询问式 JSON。',
+        '',
+        '用户的下一条消息就是他们的语音指令，据此输出 JSON。'
+      ].join('\n');
+    }
+
+
+    // ========== 本地解析器（带置信度评分，低置信度不执行，留给 LLM 兜底）==========
+    function localParser(text) {
+      // 返回: { success, result, confidence, pending?, executed? }
+      // confidence 范围: 0 ~ 0.95
+      //   >= 0.85  → 高置信度，直接采用
+      //   0.4 ~ 0.85 → 中置信度，可以执行，也给 LLM 留机会
+      //   < 0.4 → 低置信度，不执行，完全交给 LLM
+      //   pending → 本地歧义澄清，不交给 LLM
+
+      // --- 1. 画布控制：撤销（高置信度）---
+      if (text.includes('撤销') || text.includes('撤回') ||
+          text.includes('回退') || text.includes('取消')) {
+        if (pendingState) pendingState = null;
+        if (undoLast()) return { success: true, result: '已撤销上一步', confidence: 0.95, executed: true };
+        return { success: false, result: '没有可撤销的操作', confidence: 0.7 };
+      }
+
+      // --- 2. 画布控制：清空（高置信度）---
+      if (text.includes('清空') || text.includes('清空画布') ||
+          text.includes('清除') || text.includes('全清')) {
+        clearCanvas();
+        pendingState = null;
+        return { success: true, result: '画布已清空', confidence: 0.95, executed: true };
+      }
+
+      // --- 3. 画布控制：保存图片（高置信度）---
+      if (text.includes('保存') || text.includes('保存图片') ||
+          text.includes('导出') || text.includes('下载')) {
+        if (exportImage()) return { success: true, result: '图片已保存', confidence: 0.95, executed: true };
+        return { success: false, result: '保存失败', confidence: 0.7 };
+      }
+
+      // --- 3b. 简笔画（Quick Draw / SVG path）— 高置信度
+      if (window.SKETCHES && window.SKETCHES.matchSketch(text)) {
+        const match = window.SKETCHES.matchSketch(text);
+        const opts = {};
+        const color = extractColor(text);
+        if (color) opts.fill = color;
+        if (text.includes('大')) opts.size = 260;
+        else if (text.includes('小')) opts.size = 140;
+        const obj = window.SKETCHES.drawSketch(canvas, match, opts);
+        if (obj) {
+          pushCommand(new CreateCommand(obj));
+          const label = match.key;
+          const typeHint = match.type === 'svg' ? '（矢量路径）' : '';
+          return { success: true, result: `已画好${label}${typeHint}`, confidence: 0.92, executed: true };
+        }
+      }
+
+      // --- 3c. 风格化（画粗一点 / 用虚线 / 涂鸦风格 / 变暖色）— 高置信度
+      // 这些指令的特点是：纯命令式，没有对象指向，可直接识别后执行
+      if (text.includes('粗一点') || text.includes('画粗') ||
+          text.includes('加粗') || text.includes('更粗') ||
+          text.includes('粗线') || text.includes('粗线条')) {
+        globalStyle.strokeWidth = Math.min(12, (globalStyle.strokeWidth || 2) + 2);
+        // 应用到现有对象
+        canvas.getObjects().forEach(o => o.set('strokeWidth', globalStyle.strokeWidth));
+        canvas.renderAll();
+        return { success: true, result: `已加粗线条（粗细 ${globalStyle.strokeWidth}）`, confidence: 0.9, executed: true };
+      }
+      if (text.includes('细一点') || text.includes('画细') ||
+          text.includes('变细') || text.includes('细线') ||
+          text.includes('更细')) {
+        globalStyle.strokeWidth = Math.max(1, (globalStyle.strokeWidth || 2) - 1);
+        canvas.getObjects().forEach(o => o.set('strokeWidth', globalStyle.strokeWidth));
+        canvas.renderAll();
+        return { success: true, result: `已减细线条（粗细 ${globalStyle.strokeWidth}）`, confidence: 0.9, executed: true };
+      }
+      if (text.includes('虚线') || text.includes('用虚线') ||
+          text.includes('断线段') || text.includes('点线')) {
+        globalStyle.dashed = true;
+        canvas.getObjects().forEach(o => o.set('strokeDashArray', [10, 8]));
+        canvas.renderAll();
+        return { success: true, result: '已改为虚线风格', confidence: 0.9, executed: true };
+      }
+      if (text.includes('实线') || text.includes('不用虚线') ||
+          text.includes('正常线') || text.includes('恢复实线')) {
+        globalStyle.dashed = false;
+        canvas.getObjects().forEach(o => o.set('strokeDashArray', null));
+        canvas.renderAll();
+        return { success: true, result: '已恢复实线', confidence: 0.9, executed: true };
+      }
+      if (text.includes('涂鸦') || text.includes('随手画') ||
+          text.includes('乱画') || text.includes('手绘风')) {
+        globalStyle.wobble = globalStyle.wobble >= 30 ? 0 : 20;
+        // 涂鸦风格：对所有对象加轻微抖动（对 line/路径有效）
+        canvas.getObjects().forEach(o => {
+          if (o.type === 'line' || o.type === 'path') {
+            if (typeof o.set === 'function') {
+              // 用 strokeDashArray 表示手绘感
+              if (globalStyle.wobble > 0) o.set('strokeDashArray', [5, 4]);
+              else o.set('strokeDashArray', null);
+            }
+          }
+        });
+        canvas.renderAll();
+        return { success: true, result: globalStyle.wobble > 0 ? '已切换为涂鸦风格' : '已恢复正常风格', confidence: 0.88, executed: true };
+      }
+      if (text.includes('暖') || text.includes('暖色') || text.includes('变暖')) {
+        // 变暖色：把画布中的 fill 调向橙红
+        const warmMap = { 'blue': '#FF6B35', '#0066ff': '#FF6B35', 'green': '#D4A017', '#00b300': '#D4A017', 'purple': '#FF8C42', '#800080': '#FF8C42', 'black': '#8B4513', '#000': '#8B4513', 'white': '#FFFACD', '#fff': '#FFFACD' };
+        canvas.getObjects().forEach(o => {
+          const old = (o.fill || '').toLowerCase();
+          if (old && warmMap[old]) o.set('fill', warmMap[old]);
+          else if (old && old.startsWith('#')) {
+            // 简单地把 B 调高、R 调低：保持颜色，不做精确的色彩空间处理
+            if (old.length === 7) {
+              try {
+                const r = Math.min(255, parseInt(old.substr(1, 2), 16) + 40);
+                const g = Math.max(0, parseInt(old.substr(3, 2), 16) - 10);
+                const b = Math.max(0, parseInt(old.substr(5, 2), 16) - 40);
+                o.set('fill', '#' + [r.toString(16).padStart(2, '0'), g.toString(16).padStart(2, '0'), b.toString(16).padStart(2, '0')].join(''));
+              } catch (_) {}
+            }
+          }
+        });
+        canvas.renderAll();
+        return { success: true, result: '已切换为暖色调', confidence: 0.88, executed: true };
+      }
+      if (text.includes('冷色') || text.includes('变冷') || text.includes('偏蓝')) {
+        canvas.getObjects().forEach(o => {
+          const old = (o.fill || '').toLowerCase();
+          if (old && old.length === 7) {
+            try {
+              const r = Math.max(0, parseInt(old.substr(1, 2), 16) - 30);
+              const g = Math.max(0, parseInt(old.substr(3, 2), 16) - 10);
+              const b = Math.min(255, parseInt(old.substr(5, 2), 16) + 50);
+              o.set('fill', '#' + [r.toString(16).padStart(2, '0'), g.toString(16).padStart(2, '0'), b.toString(16).padStart(2, '0')].join(''));
+            } catch (_) {}
+          }
+        });
+        canvas.renderAll();
+        return { success: true, result: '已切换为冷色调', confidence: 0.88, executed: true };
+      }
+      if (text.includes('恢复默认') || text.includes('恢复原状') ||
+          text.includes('默认风格') || text.includes('恢复风格')) {
+        globalStyle.strokeWidth = 2;
+        globalStyle.dashed = false;
+        globalStyle.wobble = 0;
+        globalStyle.colorTone = 0;
+        globalStyle.fillOverride = null;
+        canvas.getObjects().forEach(o => {
+          o.set('strokeWidth', 2);
+          o.set('strokeDashArray', null);
+        });
+        canvas.renderAll();
+        return { success: true, result: '已恢复默认风格', confidence: 0.92, executed: true };
+      }
+
+      // --- 4. 组合模板（高置信度）— 使用 fabric.Group，自动找空位 ---
+      if (isComboCommand(text)) {
+        const group = getComboTemplate(text);
+        if (group) {
+          // 根据组合类型预设估算尺寸（像素），在添加到画布前就用于找空位
+          const name = group.name || group._comboName || '';
+          const estimatedSizes = {
+            '笑脸': { w: 220, h: 220 },
+            '房子': { w: 260, h: 220 },
+            '太阳': { w: 280, h: 280 },
+            '树': { w: 200, h: 240 },
+            '兔子': { w: 200, h: 260 },
+            '猫': { w: 240, h: 240 },
+            '花': { w: 140, h: 240 },
+            '云朵': { w: 200, h: 120 },
+            '人': { w: 200, h: 280 },
+            '鱼': { w: 220, h: 160 },
+            '月亮': { w: 200, h: 200 },
+            '心': { w: 200, h: 200 },
+            '鸟': { w: 200, h: 160 },
+            '蝴蝶': { w: 280, h: 200 }
+          };
+          const size = estimatedSizes[name] || { w: 220, h: 220 };
+          const pos = findEmptyPosition(size.w, size.h);
+          group.left = pos.left;
+          group.top = pos.top;
+          canvas.add(group);
+          canvas.renderAll();
+          pushCommand(new CreateCommand(group));
+          return { success: true, result: `已画好${name || '组合图形'}`, confidence: 0.9, executed: true };
+        }
+      }
+
+      // --- 5. 颜色修改（高置信度：必须识别到颜色词）---
+      if (isColorModify(text)) {
+        const color = extractColor(text);
+        const shape = extractShape(text);
+        const sizeFilter = extractSizeFilter(text);
+        const decision = determineTarget(text, shape, color, sizeFilter);
+
+        if (decision.ambiguous) {
+          pendingState = {
+            candidates: decision.candidates,
+            action: 'color',
+            param: color,
+            shape,
+            originalText: text
+          };
+          return { success: false, result: buildClarificationPrompt(shape, color, decision.candidates.length), pending: true, confidence: 0.4 };
+        }
+        if (!decision.target) return { success: false, result: '未找到可修改的对象', confidence: 0.3 };
+
+        const cmd = new PropertyCommand(decision.target, 'fill', color);
+        cmd.execute();
+        pushCommand(cmd);
+        return { success: true, result: `已改为${colorMap(color)}`, confidence: 0.85, executed: true };
+      }
+
+      // --- 6. 相对方向移动（高置信度：必须识别到方向词）---
+      const dirInfo = extractDirectionMove(text);
+      if (dirInfo) {
+        const shape = extractShape(text);
+        const color = extractColor(text);
+        const sizeFilter = extractSizeFilter(text);
+        const decision = determineTarget(text, shape, color, sizeFilter);
+
+        if (decision.ambiguous) {
+          pendingState = {
+            candidates: decision.candidates,
+            action: 'directionMove',
+            param: dirInfo,
+            shape,
+            originalText: text
+          };
+          return { success: false, result: buildClarificationPrompt(shape, color, decision.candidates.length), pending: true, confidence: 0.4 };
+        }
+        if (!decision.target) {
+          return { success: false, result: '请先选中一个图形，或说"那个红色圆向右移"', confidence: 0.3 };
+        }
+
+        const oldLeft = decision.target.left;
+        const oldTop = decision.target.top;
+        moveRelative(decision.target, dirInfo.direction, dirInfo.step);
+        const cmd = new TransformCommand(decision.target, null, null, null, null, null);
+        cmd.oldLeft = oldLeft;
+        cmd.oldTop = oldTop;
+        cmd.newLeft = decision.target.left;
+        cmd.newTop = decision.target.top;
+        pushCommand(cmd);
+
+        const dir = directionName(dirInfo.direction);
+        return { success: true, result: `已向${dir}移动`, confidence: 0.85, executed: true };
+      }
+
+      // --- 7. 绝对位置移动（高置信度）---
+      if (isMove(text)) {
+        const pos = extractPosition(text);
+        const shape = extractShape(text);
+        const sizeFilter = extractSizeFilter(text);
+        const decision = determineTarget(text, shape, null, sizeFilter);
+
+        if (decision.ambiguous) {
+          pendingState = {
+            candidates: decision.candidates,
+            action: 'move',
+            param: pos,
+            shape,
+            originalText: text
+          };
+          return { success: false, result: buildClarificationPrompt(shape, null, decision.candidates.length), pending: true, confidence: 0.4 };
+        }
+        if (!decision.target || !pos) return { success: false, result: '未找到可移动的对象', confidence: 0.3 };
+
+        const coords = getPositionCoords(pos);
+        const cmd = new TransformCommand(decision.target, coords.x, coords.y, null, null, null);
+        cmd.execute();
+        pushCommand(cmd);
+
+        let posName = '新位置';
+        if (text.includes('左上')) posName = '左上角';
+        else if (text.includes('右上')) posName = '右上角';
+        else if (text.includes('左下')) posName = '左下角';
+        else if (text.includes('右下')) posName = '右下角';
+        else if (text.includes('中间')) posName = '画布中间';
+        else if (text.includes('顶部') || text.includes('最上面')) posName = '顶部';
+        else if (text.includes('底部') || text.includes('最下面')) posName = '底部';
+        else if (text.includes('左')) posName = '左边';
+        else if (text.includes('右')) posName = '右边';
+        return { success: true, result: `已移动到${posName}`, confidence: 0.85, executed: true };
+      }
+
+      // --- 8. 缩放（中置信度，因为口语容易混淆）---
+      if (isScale(text)) {
+        const factor = extractScaleFactor(text);
+        const shape = extractShape(text);
+        const decision = determineTarget(text, shape, null);
+
+        if (decision.ambiguous) {
+          pendingState = {
+            candidates: decision.candidates,
+            action: 'scale',
+            param: factor,
+            shape,
+            originalText: text
+          };
+          return { success: false, result: buildClarificationPrompt(shape, null, decision.candidates.length), pending: true, confidence: 0.4 };
+        }
+        if (!decision.target || !factor) return { success: false, result: '未找到可缩放的对象', confidence: 0.2 };
+
+        const cmd = new TransformCommand(
+          decision.target, null, null,
+          (decision.target.scaleX || 1) * factor,
+          (decision.target.scaleY || 1) * factor,
+          null
+        );
+        cmd.execute();
+        pushCommand(cmd);
+        const action = factor > 1 ? '放大' : '缩小';
+        return { success: true, result: `已${action}对象`, confidence: 0.7, executed: true };
+      }
+
+      // --- 8b. 层级控制（移到最上层/最下层/上移/下移）---
+      if (text.includes('移到最上层') || text.includes('移到最前面') || text.includes('置顶')) {
+        const target = selectedObject || lastCreatedObject;
+        if (!target) return { success: false, result: '请先选中对象', confidence: 0.5 };
+        canvas.bringToFront(target);
+        return { success: true, result: '已移到最上层', confidence: 0.9, executed: true };
+      }
+      if (text.includes('移到最下层') || text.includes('移到最后面') || text.includes('置底')) {
+        const target = selectedObject || lastCreatedObject;
+        if (!target) return { success: false, result: '请先选中对象', confidence: 0.5 };
+        canvas.sendToBack(target);
+        return { success: true, result: '已移到最下层', confidence: 0.9, executed: true };
+      }
+      if (text.includes('上移一层') || text.includes('上一层')) {
+        const target = selectedObject || lastCreatedObject;
+        if (!target) return { success: false, result: '请先选中对象', confidence: 0.5 };
+        canvas.bringForward(target);
+        return { success: true, result: '已上移一层', confidence: 0.9, executed: true };
+      }
+      if (text.includes('下移一层') || text.includes('下一层')) {
+        const target = selectedObject || lastCreatedObject;
+        if (!target) return { success: false, result: '请先选中对象', confidence: 0.5 };
+        canvas.sendBackwards(target);
+        return { success: true, result: '已下移一层', confidence: 0.9, executed: true };
+      }
+
+      // --- 8c. 组合 / 拆分 ---
+      if (text.includes('组合') || text.includes('合并') || text.includes('放到一起') || text.includes('包含')) {
+        const objs = canvas.getObjects();
+        if (objs.length >= 2) {
+          const toGroup = objs.slice(-2); // 默认取最近两个
+          const group = new fabric.Group(toGroup, { originX: 'center', originY: 'center' });
+          toGroup.forEach(o => canvas.remove(o));
+          canvas.add(group);
+          canvas.renderAll();
+          return { success: true, result: '已将最近两个图形组合', confidence: 0.85, executed: true };
+        }
+        return { success: false, result: '画布上没有足够的图形组合', confidence: 0.5 };
+      }
+      if (text.includes('拆分') || text.includes('解散') || text.includes('取消组合')) {
+        const target = selectedObject;
+        if (!target || target.type !== 'group') return { success: false, result: '请先选中一个组合', confidence: 0.5 };
+        const items = target.getObjects();
+        canvas.remove(target);
+        items.forEach(item => canvas.add(item));
+        canvas.renderAll();
+        return { success: true, result: '已拆分组合', confidence: 0.85, executed: true };
+      }
+
+      // --- 8d. 基于参照物的位置移动（"把圆形放到长方形右边"）---
+      const relCmd = extractRelativePositionCommand(text);
+      if (relCmd && relCmd.confidence > 0.8) {
+        const targetObj = findReferenceObject(relCmd.targetText);
+        const refObj = findReferenceObject(relCmd.refText);
+        if (!targetObj) return { success: false, result: '未找到要移动的对象', confidence: 0.3 };
+        if (!refObj) return { success: false, result: '未找到参照对象', confidence: 0.3 };
+        if (moveNearReference(targetObj, refObj, relCmd.relativeDir)) {
+          const dirName = { above: '上方', below: '下方', leftOf: '左边', rightOf: '右边', beside: '旁边' };
+          return { success: true, result: `已移到参照物的${dirName[relCmd.relativeDir] || '旁边'}`, confidence: 0.88, executed: true };
+        }
+        return { success: false, result: '移动失败', confidence: 0.3 };
+      }
+
+      // --- 9. 创建单个图形（颜色+形状 → 高置信度；只有形状 → 中置信度）---
+      const shape = extractShape(text);
+      if (shape) {
+        const color = extractColor(text);
+        let size = extractSize(text);
+        if (size === null) {
+          if (text.includes('大')) size = 120;
+          else if (text.includes('小')) size = 50;
+          else size = 80;
+        }
+        const shapeObj = createShape(shape, color, size);
+        if (shapeObj) {
+          const cmd = new CreateCommand(shapeObj);
+          cmd.execute();
+          pushCommand(cmd);
+          const shapeName = shapeMap(shape);
+          const colorName = colorMap(color);
+          const sizeText = size >= 150 ? '大的' : size >= 100 ? '较大的' : size >= 60 ? '' : '小的';
+          const desc = color ? `${sizeText}${colorName}${shapeName}` : `${sizeText}${shapeName}`;
+          const confidence = color ? 0.85 : 0.6; // 有颜色词 → 更有把握
+          return { success: true, result: `已画好${desc}`, confidence, executed: true };
+        }
+      }
+
+      // --- 10. 没有任何本地规则命中 → 交给 LLM ---
+      return { success: false, result: '本地规则未匹配', confidence: 0 };
+    }
+
+    // ========== 统一解析入口：本地规则 + LLM 兜底 ==========
+    async function parseCommand(text) {
+      // 1. 先尝试本地规则
+      const localResult = localParser(text);
+
+      // 本地歧义澄清 → 交给上层 pendingState 机制处理
+      if (localResult && localResult.pending) {
+        return { kind: 'pending', outcome: localResult };
+      }
+
+      // 本地解析高置信度（>= 0.85）→ 直接采用
+      if (localResult && localResult.success && localResult.confidence >= 0.85) {
+        return { kind: 'executed', outcome: localResult };
+      }
+
+      // 本地解析中置信度（0.4 ~ 0.85）→ 执行但也记录"本地尝试过了"
+      if (localResult && localResult.success && localResult.confidence >= 0.4) {
+        return { kind: 'executed', outcome: localResult };
+      }
+
+      // 2. 本地解析失败 / 低置信度 → 调用 LLM 兜底
+      if (recognizedText) {
+        recognizedText.textContent = '正在智能理解指令...';
+        const vt = document.getElementById('voice-text');
+        if (vt) vt.textContent = '正在智能理解指令...';
+      }
+
+      let llmResult = null;
+      try {
+        llmResult = await callLLM(text);
+      } catch (err) {
+        console.warn('LLM 调用异常:', err);
+        llmResult = null;
+      }
+
+      if (!llmResult) {
+        return { kind: 'failed', outcome: { success: false, result: '抱歉，我没听懂，请换种说法试试' } };
+      }
+
+      // LLM 返回澄清要求（对象格式 {"clarify":"..."}）
+      if (typeof llmResult === 'object' && !Array.isArray(llmResult) && llmResult.clarify) {
+        return { kind: 'llm-clarify', clarify: llmResult.clarify };
+      }
+
+      // LLM 返回指令数组，但首元素可能含 clarify 字段
+      if (Array.isArray(llmResult) && llmResult.length > 0) {
+        const first = llmResult[0];
+        if (first && typeof first === 'object' && first.clarify) {
+          return { kind: 'llm-clarify', clarify: first.clarify };
+        }
+        return { kind: 'commands', commands: llmResult };
+      }
+
+      // LLM 返回 scene 对象格式：{scene, elements, layering}
+      if (typeof llmResult === 'object' && llmResult.elements) {
+        return { kind: 'commands', commands: llmResult };
+      }
+
+      // LLM 返回非预期格式
+      return { kind: 'failed', outcome: { success: false, result: 'LLM 返回结果不可用' } };
+    }
+
+    // 保留 parseAndExecute 作为 localParser 的别名（向后兼容）
+    function parseAndExecute(text) {
+      return localParser(text);
+    }
+
+    // 澄清响应处理：根据用户的后续语音从候选中选出目标，然后执行原先挂起的动作
+    function resolveClarification(clarText) {
+      if (!pendingState) return null;
+      const { candidates, action, param } = pendingState;
+
+      // 用户可能直接说"取消"或"不要了" → 放弃澄清
+      if (clarText.includes('取消') || clarText.includes('不要') || clarText.includes('算了') ||
+          clarText.includes('不用') || clarText.includes('放弃')) {
+        pendingState = null;
+        return { success: false, result: '已取消本次操作' };
+      }
+
+      const target = pickByClarification(clarText, candidates);
+      if (!target) {
+        pendingState = null;
+        return { success: false, result: '未找到合适的目标，已取消' };
+      }
+
+      let result = { success: true, result: '' };
+      if (action === 'color') {
+        const cmd = new PropertyCommand(target, 'fill', param);
+        cmd.execute();
+        pushCommand(cmd);
+        result.result = `已改为${colorMap(param)}`;
+      } else if (action === 'move') {
+        const coords = getPositionCoords(param);
+        const cmd = new TransformCommand(target, coords.x, coords.y, null, null, null);
+        cmd.execute();
+        pushCommand(cmd);
+        result.result = '已移动对象';
+      } else if (action === 'directionMove') {
+        const dirInfo = param; // { direction, step }
+        const oldLeft = target.left;
+        const oldTop = target.top;
+        moveRelative(target, dirInfo.direction, dirInfo.step);
+        const cmd = new TransformCommand(target, null, null, null, null, null);
+        cmd.oldLeft = oldLeft;
+        cmd.oldTop = oldTop;
+        cmd.newLeft = target.left;
+        cmd.newTop = target.top;
+        pushCommand(cmd);
+        result.result = `已向${directionName(dirInfo.direction)}移动`;
+      } else if (action === 'scale') {
+        const cmd = new TransformCommand(
+          target, null, null,
+          (target.scaleX || 1) * param,
+          (target.scaleY || 1) * param,
+          null
+        );
+        cmd.execute();
+        pushCommand(cmd);
+        result.result = param > 1 ? '已放大对象' : '已缩小对象';
+      }
+
+      pendingState = null;
+      return result;
+    }
+
+    function shapeMap(type) {
+      const m = {
+        circle: '圆形', rect: '矩形', square: '方形', triangle: '三角形',
+        ellipse: '椭圆形', diamond: '菱形', star: '星星', line: '线条'
+      };
+      return m[type] || '图形';
+    }
+
+    function colorMap(c) {
+      if (!c) return '';
+      const m = {
+        red: '红色', blue: '蓝色', green: '绿色', yellow: '黄色',
+        black: '黑色', white: '白色', orange: '橙色', purple: '紫色',
+        pink: '粉色', gray: '灰色', brown: '棕色', cyan: '青色'
+      };
+      return m[c] || c;
+    }
+
+    // ========== 语音识别（Chrome / Edge 兼容，含权限处理）==========
+    const startBtn = document.getElementById('start-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const statusIndicator = document.getElementById('status-indicator');
+    const recognizedText = document.getElementById('recognized-text');
+
+    let recognition = null;
+    let isListening = false;
+    let manualStop = false;
+    let permissionState = 'unknown';
+    const processedTexts = new Map();
+
+    // 冷却时间 & 去重
+    let lastExecuteTime = 0;
+    const COOLDOWN_MS = 1500;
+    let lastCommandText = '';
+    let processingCommand = false;
+
+    // 派发指令：冷却 + 去重 + 解析 + 播报
+    // LLM 澄清状态：当 LLM 返回了 clarify 字段时进入此模式
+    let llmClarifying = null; // { clarify: string }
+
+    // 统一的指令派发（同步/异步两用）：
+    // - pendingState（本地歧义澄清）优先处理
+    // - 本地规则解析成功 → 直接执行
+    // - 本地失败 → 异步调用 LLM
+    // - LLM 失败 → 语音提示"抱歉没听懂"
+    async function dispatchCommand(finalTranscript) {
+      const now = Date.now();
+
+      // 正在处理一条指令 → 立即返回（主锁）
+      if (processingCommand) return;
+      processingCommand = true;
+
+      try {
+        // 文本去重：同一段文本 5 秒内只处理一次
+        if (processedTexts.has(finalTranscript)) return;
+        processedTexts.set(finalTranscript, now);
+        // 清理 5 秒前的老条目，防止 Map 无限增长
+        if (processedTexts.size > 20) {
+          const cutoff = now - 5000;
+          for (const key of processedTexts.keys()) {
+            if (processedTexts.get(key) < cutoff) processedTexts.delete(key);
+          }
+        }
+
+        // 冷却检查（1.5 秒内不重复处理任何指令）
+        if (lastExecuteTime > 0 && now - lastExecuteTime < COOLDOWN_MS) return;
+
+        lastCommandText = finalTranscript;
+        lastExecuteTime = now;
+
+        // 情形1：本地歧义澄清（优先）
+        if (pendingState) {
+          const outcome = resolveClarification(finalTranscript);
+          if (outcome) {
+            announceOutcome(outcome);
+            addHistory('澄清：' + finalTranscript, outcome.result, outcome.success);
+          }
+          return;
+        }
+
+        // 情形2：LLM 澄清状态
+        if (llmClarifying) {
+          const clarifyContext = llmClarifying.context || '';
+          const combinedText = clarifyContext ? clarifyContext + '，' + finalTranscript : finalTranscript;
+          llmClarifying = null;
+          const result = await parseCommand(combinedText);
+          handleParseResult(result, combinedText);
+          return;
+        }
+
+        // 情形3&4：通过 parseCommand 统一入口（本地规则 + LLM 兜底）
+        const result = await parseCommand(finalTranscript);
+        handleParseResult(result, finalTranscript);
+        return;
+      } finally {
+        processingCommand = false;
+      }
+    }
+
+    // parseCommand 结果的统一处理器
+    function handleParseResult(result, text) {
+      const updateVoiceText = function(msg) {
+        const vt = document.getElementById('voice-text');
+        if (vt) vt.textContent = msg;
+      };
+      if (result.kind === 'pending') {
+        speak('请选择');
+        updateVoiceText('请选择目标对象');
+        addHistory(text, result.outcome.result, false);
+        return;
+      }
+      if (result.kind === 'executed') {
+        announceOutcome(result.outcome);
+        updateVoiceText(result.outcome.result || '已完成');
+        addHistory(text, result.outcome.result, result.outcome.success);
+        return;
+      }
+      if (result.kind === 'llm-clarify') {
+        llmClarifying = { clarify: result.clarify, context: text };
+        speak('请再说一次');
+        updateVoiceText('请再说一次指令');
+        addHistory(text, '[LLM澄清] ' + result.clarify, false);
+        return;
+      }
+      if (result.kind === 'commands') {
+        const outcome = executeCommands(result.commands);
+        if (outcome) {
+          announceOutcome(outcome);
+          updateVoiceText(outcome.result || '已完成');
+          addHistory('[LLM] ' + text, outcome.result, outcome.success);
+        }
+        return;
+      }
+      if (result.kind === 'failed') {
+        speak('抱歉没听懂');
+        updateVoiceText('抱歉没听懂');
+        addHistory(text, result.outcome.result, false);
+      }
+    }
+
+    // 同时兼容标准 SpeechRecognition 与 Chrome 的 webkitSpeechRecognition
+    const SpeechRecognitionCtor =
+      window.SpeechRecognition || window.webkitSpeechRecognition ||
+      window.mozSpeechRecognition || window.msSpeechRecognition;
+
+    function detectBrowser() {
+      const ua = navigator.userAgent;
+      if (/Edg\//.test(ua)) return 'Microsoft Edge';
+      if (/Chrome\//.test(ua) && !/Edg\//.test(ua)) return 'Google Chrome';
+      if (/Safari\//.test(ua)) return 'Safari';
+      if (/Firefox\//.test(ua)) return 'Firefox';
+      return '当前浏览器';
+    }
+
+    function setUiDisabled(isDisabled) {
+      startBtn.disabled = isDisabled;
+      stopBtn.disabled = isDisabled;
+    }
+
+    function setUiListening(listening) {
+      isListening = listening;
+      if (listening) {
+        statusIndicator.classList.add('listening');
+        startBtn.classList.add('active');
+        stopBtn.classList.remove('active');
+        const vt = document.getElementById('voice-text');
+        if (vt) { vt.textContent = '正在聆听...请说出指令'; vt.classList.add('listening'); }
+      } else {
+        statusIndicator.classList.remove('listening');
+        startBtn.classList.remove('active');
+        stopBtn.classList.remove('active');
+        const vt = document.getElementById('voice-text');
+        if (vt) { vt.textContent = '点击「开始监听」使用语音控制'; vt.classList.remove('listening'); }
+      }
+    }
+
+    // 检查前置条件：安全上下文 + API 支持
+    function checkPrerequisites() {
+      if (!SpeechRecognitionCtor) {
+        const browser = detectBrowser();
+        const msg = `${browser} 暂未开放语音识别 API。` +
+                    `建议使用最新版 Chrome 或 Edge 打开本页。`;
+        recognizedText.textContent = '语音识别不可用';
+        showToast(msg, 'error', 8000);
+        setUiDisabled(true);
+        permissionState = 'unsupported';
+        return false;
+      }
+
+      if (typeof window.isSecureContext !== 'undefined' && !window.isSecureContext) {
+        const msg = '需要通过 https 或 localhost 打开才能使用语音识别。' +
+                    '当前为非安全连接，麦克风无法使用。';
+        recognizedText.textContent = '非安全连接';
+        showToast(msg, 'error', 10000);
+        setUiDisabled(true);
+        permissionState = 'unsupported';
+        return false;
+      }
+      return true;
+    }
+
+    // 主动申请麦克风权限（在用户点击手势内调用）
+    function requestMicrophonePermission() {
+      return new Promise((resolve) => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          // 浏览器没有 getUserMedia 接口，直接尝试启动语音识别
+          resolve(true);
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ audio: true })
+          .then((stream) => {
+            // 授权成功 —— 立即释放音轨，把通道留给 SpeechRecognition
+            if (stream) {
+              stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+            }
+            permissionState = 'granted';
+            resolve(true);
+          })
+          .catch((err) => {
+            const name = err && err.name ? err.name : '';
+            let friendlyMsg;
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+              friendlyMsg = '麦克风权限被拒绝。请点击地址栏左侧的锁图标 → 站点设置 → 麦克风 → 选择"允许"后刷新页面。';
+            } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+              friendlyMsg = '未检测到可用的麦克风设备，请检查麦克风是否已连接并启用。';
+            } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+              friendlyMsg = '麦克风被其他程序占用，请关闭可能占用麦克风的应用后重试。';
+            } else if (name === 'SecurityError') {
+              friendlyMsg = '出于安全限制，麦克风不可用。请使用 https 或 localhost 打开。';
+            } else {
+              friendlyMsg = '无法访问麦克风：' + (err.message || name || '未知错误');
+            }
+            permissionState = 'denied';
+            recognizedText.textContent = '麦克风权限不可用';
+            showToast(friendlyMsg, 'error', 12000, '如何开启权限', () => {
+              window.open('https://support.google.com/chrome/answer/2693767', '_blank');
+            });
+            resolve(false);
+          });
+      });
+    }
+
+    function initRecognition() {
+      if (!checkPrerequisites()) return;
+      recognition = new SpeechRecognitionCtor();
+      recognition.lang = 'zh-CN';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = async function(event) {
+        let interimTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (!event.results[i].isFinal) {
+            interimTranscript += event.results[i][0].transcript;
+          }
+        }
+        if (interimTranscript) {
+          recognizedText.textContent = interimTranscript;
+          const vt = document.getElementById('voice-text');
+          if (vt) vt.textContent = interimTranscript;
+        }
+
+        // 收集所有 final 结果，但只处理第一段（连续模式下同一段语音可能多次触发）
+        let firstFinal = null;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const text = event.results[i][0].transcript.trim();
+            if (text) { firstFinal = text; break; }
+          }
+        }
+        if (!firstFinal) return;
+
+        // 正在播报 TTS → 忽略，防止回声识别
+        if (isSpeaking || (synth && synth.speaking)) return;
+
+        // 正在处理一条指令 → 忽略
+        if (processingCommand) return;
+
+        recognizedText.textContent = firstFinal;
+        const vt = document.getElementById('voice-text');
+        if (vt) vt.textContent = firstFinal;
+        await dispatchCommand(firstFinal);
+      };
+
+      recognition.onerror = function(event) {
+        const code = event.error || 'unknown';
+        console.warn('语音识别错误：', code);
+
+        // 主动停止时的 error 忽略
+        if (manualStop && (code === 'aborted' || code === 'no-speech')) return;
+
+        switch (code) {
+          case 'not-allowed':
+          case 'service-not-allowed':
+            permissionState = 'denied';
+            setUiListening(false);
+            showToast(
+              '麦克风权限被拒绝。请点击地址栏左侧的锁图标 → 站点设置 → 麦克风 → 选择"允许"后刷新页面。',
+              'error',
+              15000,
+              '查看帮助',
+              () => window.open('https://support.google.com/chrome/answer/2693767', '_blank')
+            );
+            recognizedText.textContent = '麦克风权限不可用';
+            break;
+          case 'no-speech':
+            // Chrome 长时间无声音会自动停止 —— 静默自动重启
+            if (isListening && !manualStop) {
+              try { recognition.start(); } catch (_) {}
+            }
+            break;
+          case 'audio-capture':
+            setUiListening(false);
+            showToast('未检测到麦克风输入，请检查设备是否已连接并可用。', 'error', 8000);
+            break;
+          case 'network':
+            setUiListening(false);
+            showToast('语音识别服务需要网络连接。请检查网络后重试。', 'error', 8000);
+            break;
+          case 'aborted':
+            // 识别被中断 —— 若仍在监听状态，尝试重启
+            if (isListening && !manualStop) {
+              setTimeout(() => {
+                try { recognition.start(); } catch (_) {}
+              }, 300);
+            }
+            break;
+          default:
+            addHistory('识别错误', code, false);
+        }
+      };
+
+      recognition.onend = function() {
+        // 正常结束回调 —— 如果是用户主动停止则不重启
+        if (!isListening || manualStop) return;
+        // Chrome 间歇性自动断开 —— 自动续接
+        setTimeout(() => {
+          if (isListening && !manualStop) {
+            try { recognition.start(); } catch (_) {}
+          }
+        }, 250);
+      };
+
+      recognition.onstart = function() {
+        manualStop = false;
+      };
+    }
+
+    async function startListening() {
+      if (!recognition) initRecognition();
+      if (!recognition) return;
+      if (isListening) {
+        showToast('已经在监听中，请开始说话。', 'success', 2000);
+        return;
+      }
+
+      // 重置语音计数器（新会话独立配额）
+      speechCount = 0;
+
+      // 对权限未知的情况，先 getUserMedia 显式请求一次
+      if (permissionState === 'unknown') {
+        const ok = await requestMicrophonePermission();
+        if (!ok) return;
+      } else if (permissionState === 'unsupported') {
+        return;
+      }
+
+      manualStop = false;
+      try {
+        recognition.start();
+        setUiListening(true);
+        recognizedText.textContent = '正在聆听...（如"画一个笑脸"、"把圆形变蓝色"、"撤销"、"保存图片"）';
+      } catch (err) {
+        console.warn('启动语音识别失败：', err);
+        setUiListening(false);
+        showToast('启动语音识别失败，请稍候再试。', 'error', 4000);
+      }
+    }
+
+    function stopListening() {
+      manualStop = true;
+      setUiListening(false);
+      if (recognition) {
+        try { recognition.stop(); } catch (_) {}
+      }
+      recognizedText.textContent = '已停止监听，可随时点击"开始监听"重新启用。';
+    }
+
+    startBtn.addEventListener('click', startListening);
+    stopBtn.addEventListener('click', stopListening);
+
+    // 页面加载时：仅做一次环境检查，不自动启动（避免非用户手势触发权限弹窗）
+    if (!checkPrerequisites()) {
+      // 不可用状态已经由 checkPrerequisites 设置
+    } else {
+      initRecognition();
+      recognizedText.textContent = '点击「开始监听」以使用语音控制';
+      const vt = document.getElementById('voice-text');
+      if (vt) vt.textContent = '点击「开始监听」使用语音控制';
+    }
+  </script>
+</body>
+</html>
