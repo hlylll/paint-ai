@@ -1,0 +1,40 @@
+{
+  "name": "paint-ai",
+  "version": "1.3.0",
+  "description": "基于浏览器 Web Speech API 的中文语音绘图工具，支持语音绘制基础形状与简笔画风格组合图形。零 npm 依赖，自带 Node.js 本地代理服务与 LLM 指令解析兜底。",
+  "main": "proxy.js",
+  "scripts": {
+    "start": "node proxy.js",
+    "dev": "node proxy.js",
+    "serve": "node proxy.js"
+  },
+  "keywords": [
+    "voice",
+    "speech",
+    "paint",
+    "drawing",
+    "canvas",
+    "fabric",
+    "fabricjs",
+    "ai",
+    "llm",
+    "dashscope",
+    "chinese",
+    "voice-recognition",
+    "speech-synthesis",
+    "drawing-tool"
+  ],
+  "author": "hlylll",
+  "license": "MIT",
+  "engines": {
+    "node": ">=14"
+  },
+  "homepage": "https://github.com/hlylll/paint-ai#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hlylll/paint-ai.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hlylll/paint-ai/issues"
+  }
+}
