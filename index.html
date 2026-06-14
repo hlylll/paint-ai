@@ -21,8 +21,8 @@
       left: 0;
       right: 0;
       height: 54px;
-      background: rgba(20, 24, 32, 0.55);
-      color: white;
+      background: linear-gradient(90deg, #fef3f7 0%, #f8f0ff 50%, #fef6e4 100%);
+      color: #2d1b3d;
       display: flex;
       align-items: center;
       padding: 0 22px;
@@ -32,8 +32,8 @@
       gap: 14px;
       backdrop-filter: blur(20px) saturate(180%);
       -webkit-backdrop-filter: blur(20px) saturate(180%);
-      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.12), 0 1px 0 rgba(255, 255, 255, 0.06);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 2px 16px rgba(217,70,239,0.08), 0 1px 0 rgba(217,70,239,0.15);
+      border-bottom: 1px solid rgba(217,70,239,0.18);
     }
 
     .mic-btn {
@@ -351,28 +351,465 @@
       cursor: pointer;
       font-weight: 500;
     }
+
+    /* ========== 前端优化样式 ========== */
+    body {
+      background: linear-gradient(135deg, #fef3f7 0%, #fce7f3 25%, #f8f0ff 50%, #ede9fe 75%, #fef6e4 100%);
+      min-height: 100vh;
+      width: 100vw;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+      transition: background 0.3s ease;
+    }
+
+    #status-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 280px;
+      height: 54px;
+      background: linear-gradient(90deg, #fef3f7 0%, #f8f0ff 50%, #fef6e4 100%);
+      color: #2d1b3d;
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      font-size: 15px;
+      z-index: 1000;
+      gap: 14px;
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: 0 2px 16px rgba(217,70,239,0.08), 0 1px 0 rgba(217,70,239,0.15);
+      border-bottom: 1px solid rgba(217,70,239,0.18);
+    }
+
+    #canvas-container {
+      position: fixed;
+      top: 54px;
+      left: 0;
+      right: 280px;
+      bottom: 120px;
+      background: transparent;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow: auto;
+      cursor: grab;
+    }
+
+    #canvas-container.panning {
+      cursor: grabbing;
+      user-select: none;
+    }
+
+    #canvas-wrapper {
+      width: 2400px;
+      height: 3000px;
+      background: white;
+      border-radius: 16px;
+      box-shadow:
+        0 4px 6px rgba(0,0,0,0.05),
+        0 12px 28px rgba(0,0,0,0.12),
+        0 24px 80px rgba(255,182,193,0.15);
+      overflow: hidden;
+      border: 1px solid rgba(255,182,193,0.3);
+      position: relative;
+    }
+
+    #canvas-wrapper canvas {
+      display: block;
+    }
+
+    /* 网格覆盖层 */
+    .grid-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      z-index: 10;
+      background-image:
+        linear-gradient(rgba(102,126,234,0.15) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(102,126,234,0.15) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    .grid-overlay.visible {
+      opacity: 1;
+    }
+
+    /* 右侧工具栏 */
+    #tool-sidebar {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 280px;
+      height: 100vh;
+      background: linear-gradient(180deg, #fef3f7 0%, #f8f0ff 40%, #fef6e4 100%);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: -4px 0 24px rgba(217,70,239,0.12);
+      border-left: 1px solid rgba(217,70,239,0.18);
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    #tool-sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    #tool-sidebar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    #tool-sidebar::-webkit-scrollbar-thumb {
+      background: rgba(217,70,239,0.3);
+      border-radius: 3px;
+    }
+
+    .sidebar-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid rgba(217,70,239,0.15);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sidebar-header h2 {
+      color: #2d1b3d;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .sidebar-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(217,70,239,0.1);
+    }
+
+    .sidebar-section-title {
+      color: #5b21b6;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 12px;
+    }
+
+    .action-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 14px;
+      background: linear-gradient(135deg, #ffffff, #fef3f7);
+      border: 1px solid rgba(217,70,239,0.2);
+      border-radius: 10px;
+      color: #2d1b3d;
+      font-size: 14px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
+      margin-bottom: 8px;
+      box-shadow: 0 2px 6px rgba(217,70,239,0.06);
+    }
+
+    .action-btn:hover {
+      background: linear-gradient(135deg, #fce7f3, #f8f0ff);
+      border-color: rgba(217,70,239,0.5);
+      transform: translateX(-2px);
+      box-shadow: 0 4px 14px rgba(217,70,239,0.15);
+    }
+
+    .action-btn.active {
+      background: linear-gradient(135deg, #fce7f3, #f3e8ff);
+      border-color: #d946ef;
+      box-shadow: 0 0 18px rgba(217,70,239,0.3);
+      color: #5b21b6;
+    }
+
+    .action-btn .btn-icon {
+      font-size: 16px;
+      width: 22px;
+      text-align: center;
+    }
+
+    .tool-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #555;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .tool-label-value {
+      color: #d946ef;
+      font-weight: 600;
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .slider-container input[type="range"] {
+      flex: 1;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(0,0,0,0.1);
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .slider-container input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      background: linear-gradient(135deg, #ff8fab, #d946ef);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(217,70,239,0.3);
+    }
+
+    .slider-value {
+      color: #d946ef;
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 28px;
+      text-align: center;
+    }
+
+    /* 颜色选择器 */
+    .color-swatches {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .color-swatch {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      border: 2px solid rgba(0,0,0,0.08);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 6px rgba(217,70,239,0.08);
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.1);
+      box-shadow: 0 4px 12px rgba(217,70,239,0.2);
+    }
+
+    .color-swatch.active {
+      border-color: #d946ef;
+      box-shadow: 0 0 0 2px rgba(217,70,239,0.6), 0 4px 12px rgba(217,70,239,0.2);
+    }
+
+    /* 纹理选择器 */
+    .texture-swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .texture-swatch {
+      padding: 6px 6px 8px;
+      background: #ffffff;
+      border: 2px solid rgba(0,0,0,0.08);
+      border-radius: 10px;
+      color: #333;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: center;
+    }
+
+    .texture-swatch:hover {
+      background: #fef3f7;
+      border-color: rgba(217,70,239,0.4);
+      transform: translateY(-1px);
+    }
+
+    .texture-swatch.active {
+      background: linear-gradient(135deg, #fef3f7, #fce7f3);
+      border-color: #d946ef;
+      color: #2d1b3d;
+      box-shadow: 0 0 14px rgba(217,70,239,0.25);
+    }
+
+    .texture-preview {
+      width: 100%;
+      height: 36px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      background-size: cover;
+      background-position: center;
+      border: 1px solid rgba(0,0,0,0.1);
+    }
+
+    /* 导出按钮 */
+    .export-buttons {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .export-btn {
+      padding: 10px 8px;
+      background: linear-gradient(135deg, #ffffff, #fef3f7);
+      border: 1px solid rgba(217,70,239,0.25);
+      border-radius: 8px;
+      color: #2d1b3d;
+      font-size: 13px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .export-btn:hover {
+      background: linear-gradient(135deg, #fce7f3, #f8f0ff);
+      border-color: rgba(217,70,239,0.6);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(217,70,239,0.25);
+    }
+
+    /* 底部语音控制区 */
+    #voice-control-area {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 280px;
+      height: 120px;
+      background: linear-gradient(90deg, #fef3f7 0%, #fce7f3 30%, #f8f0ff 70%, #fef6e4 100%);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-top: 1px solid rgba(217,70,239,0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 0 40px;
+      z-index: 800;
+    }
+
+    #voice-control-area .mic-btn {
+      background: linear-gradient(135deg, #ffffff, #fef3f7);
+      border: 1px solid rgba(217,70,239,0.3);
+      color: #2d1b3d;
+      padding: 14px 32px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 15px;
+      font-family: inherit;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+      user-select: none;
+      box-shadow: 0 2px 8px rgba(217,70,239,0.08);
+    }
+
+    #voice-control-area .mic-btn:hover {
+      background: linear-gradient(135deg, #fce7f3, #f8f0ff);
+      border-color: rgba(217,70,239,0.6);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(217,70,239,0.25);
+    }
+
+    #voice-control-area .mic-btn.active {
+      background: linear-gradient(135deg, #86efac, #4ade80);
+      border-color: #22c55e;
+      color: #14532d;
+      animation: btnGlow 2s infinite cubic-bezier(0.66,0,0,1);
+    }
+
+    #voice-control-area .mic-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    @keyframes btnGlow {
+      0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.6), 0 4px 12px rgba(0,0,0,0.1); }
+      70% { box-shadow: 0 0 0 14px rgba(34,197,94,0), 0 4px 12px rgba(0,0,0,0.1); }
+      100% { box-shadow: 0 0 0 0 rgba(34,197,94,0), 0 4px 12px rgba(0,0,0,0.1); }
+    }
+
+    #voice-control-area .mic-btn .icon {
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #voice-control-area .mic-btn .icon svg {
+      width: 100%;
+      height: 100%;
+      fill: currentColor;
+    }
+
+    #voice-control-area .mic-btn.active .icon {
+      animation: micBounce 1s ease-in-out infinite;
+    }
+
+    @keyframes micBounce {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+    }
+
+    #voice-control-area #status-indicator {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #9ca3af;
+      transition: background 0.3s, box-shadow 0.3s;
+      flex-shrink: 0;
+    }
+
+    #voice-control-area #status-indicator.listening {
+      background: #4CAF50;
+      box-shadow: 0 0 10px rgba(76,175,80,0.8), 0 0 20px rgba(76,175,80,0.4);
+      animation: indicatorPulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes indicatorPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.75; }
+    }
+
+    #voice-text {
+      color: #333;
+      font-size: 15px;
+      text-align: center;
+      max-width: 400px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
   <div id="status-bar">
     <div id="status-indicator"></div>
-    <button id="start-btn" class="mic-btn">
-      <span class="icon">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
-        </svg>
-      </span>
-      开始监听
-    </button>
-    <button id="stop-btn" class="mic-btn">
-      <span class="icon">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
-        </svg>
-      </span>
-      停止监听
-    </button>
-    <span id="recognized-text">点击「开始监听」以使用语音控制</span>
+    <span style="font-weight:600;font-size:16px;">🎨 语音画布</span>
+    <span id="recognized-text" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">点击「开始监听」以使用语音控制</span>
   </div>
 
   <div id="history-panel">
@@ -386,10 +823,172 @@
   </div>
   <button id="history-toggle" title="展开/收起历史">☰</button>
 
+  <aside id="tool-sidebar">
+    <div class="sidebar-header">
+      <span style="font-size:20px;">🎨</span>
+      <h2>绘图工具</h2>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">操作</div>
+      <button class="action-btn" id="btn-undo">
+        <span class="btn-icon">↩️</span>撤销
+      </button>
+      <button class="action-btn" id="btn-grid">
+        <span class="btn-icon">🔲</span>网格辅助线
+      </button>
+      <button class="action-btn" id="btn-move-canvas">
+        <span class="btn-icon">✋</span>移动画布
+      </button>
+      <button class="action-btn" id="btn-clear">
+        <span class="btn-icon">🗑️</span>清空画布
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">画笔</div>
+      <div class="tool-label"><span>笔刷大小</span><span class="tool-label-value" id="brush-size-value">8</span></div>
+      <div class="slider-container">
+        <input type="range" id="brush-size" min="1" max="40" value="8">
+        <span class="slider-value" id="brush-size-display">8</span>
+      </div>
+      <div class="tool-label"><span>当前颜色</span></div>
+      <div class="color-swatches">
+        <div class="color-swatch active" style="background:#000000;" data-color="#000000"></div>
+        <div class="color-swatch" style="background:#ffffff;border:1px solid #ddd;" data-color="#ffffff"></div>
+        <div class="color-swatch" style="background:#e53935;" data-color="#e53935"></div>
+        <div class="color-swatch" style="background:#1e88e5;" data-color="#1e88e5"></div>
+        <div class="color-swatch" style="background:#43a047;" data-color="#43a047"></div>
+        <div class="color-swatch" style="background:#fdd835;" data-color="#fdd835"></div>
+        <div class="color-swatch" style="background:#fb8c00;" data-color="#fb8c00"></div>
+        <div class="color-swatch" style="background:#8e24aa;" data-color="#8e24aa"></div>
+        <div class="color-swatch" style="background:#6d4c41;" data-color="#6d4c41"></div>
+        <div class="color-swatch" style="background:#546e7a;" data-color="#546e7a"></div>
+        <div class="color-swatch" style="background:#e91e63;" data-color="#e91e63"></div>
+        <div class="color-swatch" style="background:#00acc1;" data-color="#00acc1"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">画布背景</div>
+      <div class="color-swatches">
+        <div class="color-swatch active" style="background:#ffffff;" data-bg="#ffffff"></div>
+        <div class="color-swatch" style="background:#f5f5f5;" data-bg="#f5f5f5"></div>
+        <div class="color-swatch" style="background:#fffde7;" data-bg="#fffde7"></div>
+        <div class="color-swatch" style="background:#e3f2fd;" data-bg="#e3f2fd"></div>
+        <div class="color-swatch" style="background:#f3e5f5;" data-bg="#f3e5f5"></div>
+        <div class="color-swatch" style="background:#e8f5e9;" data-bg="#e8f5e9"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">网站背景</div>
+      <div class="color-swatches">
+        <div class="color-swatch active" style="background:linear-gradient(135deg,#fff5f8,#ffe4ec,#ffd6e4);" data-website-bg="linear-gradient(135deg,#fff5f8 0%,#ffe4ec 50%,#ffd6e4 100%)" title="浅粉色"></div>
+        <div class="color-swatch" style="background:#ffffff;border:1px solid #eee;" data-website-bg="#ffffff" title="纯白"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#fff8e1,#ffe0b2,#ffccbc);" data-website-bg="linear-gradient(135deg,#fff8e1 0%,#ffe0b2 50%,#ffccbc 100%)" title="暖橙色"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#e8f5e9,#c8e6c9,#a5d6a7);" data-website-bg="linear-gradient(135deg,#e8f5e9 0%,#c8e6c9 50%,#a5d6a7 100%)" title="薄荷绿"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#e3f2fd,#bbdefb,#90caf9);" data-website-bg="linear-gradient(135deg,#e3f2fd 0%,#bbdefb 50%,#90caf9 100%)" title="天空蓝"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#f3e5f5,#e1bee7,#ce93d8);" data-website-bg="linear-gradient(135deg,#f3e5f5 0%,#e1bee7 50%,#ce93d8 100%)" title="淡紫色"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#ffebee,#ffcdd2,#ef9a9a);" data-website-bg="linear-gradient(135deg,#ffebee 0%,#ffcdd2 50%,#ef9a9a 100%)" title="蜜桃粉"></div>
+        <div class="color-swatch" style="background:linear-gradient(135deg,#fce4ec,#f8bbd0,#f48fb1);" data-website-bg="linear-gradient(135deg,#fce4ec 0%,#f8bbd0 50%,#f48fb1 100%)" title="玫粉色"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:#444;font-weight:600;">
+        <span>自定义</span>
+        <input type="color" id="website-bg-color" value="#ffd6e4" style="width:36px;height:28px;border:1px solid rgba(217,70,239,0.3);border-radius:6px;cursor:pointer;background:transparent;">
+      </div>
+      <div style="font-size:12px;color:#555;margin-top:8px;line-height:1.6;font-weight:500;">
+        💡 提示：点击"移动画布"按钮，或按住<strong>空格键</strong>或<strong>鼠标滚轮</strong>可以拖动画布
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">画布缩放</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <button class="action-btn" id="zoom-out" style="padding:8px 12px;font-size:14px;margin-bottom:0;">−</button>
+        <div style="flex:1;text-align:center;font-size:14px;font-weight:600;color:#333;" id="zoom-value">100%</div>
+        <button class="action-btn" id="zoom-in" style="padding:8px 12px;font-size:14px;margin-bottom:0;">＋</button>
+      </div>
+      <div class="tool-label">
+        <span>自定义缩放</span>
+        <span style="color:#555;font-size:12px;">50% ~ 200%</span>
+      </div>
+      <div class="slider-container" style="margin-bottom:8px;">
+        <input type="range" id="zoom-slider" min="50" max="200" value="100" step="5">
+        <span class="slider-value" id="zoom-display">100</span>
+      </div>
+      <button class="action-btn" id="zoom-reset" style="padding:8px 14px;font-size:13px;">
+        <span class="btn-icon" style="font-size:14px;">↺</span>
+        重置为 100%
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">纹理</div>
+      <div class="texture-swatches">
+        <button class="texture-swatch active" data-texture="none">
+          <div class="texture-preview" style="background:#fff;"></div>
+          <span>无</span>
+        </button>
+        <button class="texture-swatch" data-texture="dots">
+          <div class="texture-preview" id="tp-dots"></div>
+          <span>点阵</span>
+        </button>
+        <button class="texture-swatch" data-texture="grid">
+          <div class="texture-preview" id="tp-grid"></div>
+          <span>网格</span>
+        </button>
+        <button class="texture-swatch" data-texture="paper">
+          <div class="texture-preview" id="tp-paper"></div>
+          <span>纸张</span>
+        </button>
+        <button class="texture-swatch" data-texture="diagonal">
+          <div class="texture-preview" id="tp-diagonal"></div>
+          <span>斜纹</span>
+        </button>
+        <button class="texture-swatch" data-texture="starry">
+          <div class="texture-preview" id="tp-starry"></div>
+          <span>星光</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">导出</div>
+      <div class="export-buttons">
+        <button class="export-btn" id="export-png">PNG</button>
+        <button class="export-btn" id="export-jpg">JPG</button>
+        <button class="export-btn" id="export-svg">SVG</button>
+      </div>
+    </div>
+  </aside>
+
   <div id="canvas-container">
     <div id="canvas-wrapper">
       <canvas id="canvas"></canvas>
+      <div class="grid-overlay" id="grid-overlay"></div>
     </div>
+  </div>
+
+  <div id="voice-control-area">
+    <div id="status-indicator"></div>
+    <button class="mic-btn" id="start-btn">
+      <span class="icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+        </svg>
+      </span>
+      开始监听
+    </button>
+    <button class="mic-btn" id="stop-btn">
+      <span class="icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+        </svg>
+      </span>
+      停止监听
+    </button>
+    <span id="voice-text">点击「开始监听」以使用语音控制</span>
   </div>
 
   <div id="toast"></div>
@@ -419,9 +1018,134 @@
     requestAnimationFrame(() => {
       resizeCanvas();
     });
-    window.addEventListener('resize', () => {
-      resizeCanvas();
-    });
+
+    // ========== 画布拖动（平移） ==========
+    const canvasContainer = document.getElementById('canvas-container');
+    const btnMoveCanvas = document.getElementById('btn-move-canvas');
+    let isDraggingCanvas = false;
+    let isSpacePressed = false;
+    let isMoveMode = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragScrollStartLeft = 0;
+    let dragScrollStartTop = 0;
+
+    if (canvasContainer) {
+      // 空格键按下时进入拖动模式
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          isSpacePressed = true;
+          canvasContainer.classList.add('panning');
+        }
+      });
+      document.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          isSpacePressed = false;
+          if (!isDraggingCanvas && !isMoveMode) {
+            canvasContainer.classList.remove('panning');
+          }
+        }
+      });
+      canvasContainer.addEventListener('mousedown', (e) => {
+        // 中键（滚轮按钮）或按住空格键或处于移动模式时启用拖动
+        if (e.button === 1 || isSpacePressed || isMoveMode) {
+          isDraggingCanvas = true;
+          dragStartX = e.pageX;
+          dragStartY = e.pageY;
+          dragScrollStartLeft = canvasContainer.scrollLeft;
+          dragScrollStartTop = canvasContainer.scrollTop;
+          canvasContainer.classList.add('panning');
+          e.preventDefault();
+        }
+      });
+      document.addEventListener('mousemove', (e) => {
+        if (!isDraggingCanvas) return;
+        const dx = e.pageX - dragStartX;
+        const dy = e.pageY - dragStartY;
+        canvasContainer.scrollLeft = dragScrollStartLeft - dx;
+        canvasContainer.scrollTop = dragScrollStartTop - dy;
+      });
+      document.addEventListener('mouseup', () => {
+        if (isDraggingCanvas) {
+          isDraggingCanvas = false;
+          if (!isSpacePressed && !isMoveMode) {
+            canvasContainer.classList.remove('panning');
+          }
+        }
+      });
+      // 阻止中键点击的默认滚动行为
+      canvasContainer.addEventListener('auxclick', (e) => {
+        if (e.button === 1) e.preventDefault();
+      });
+      canvasContainer.addEventListener('mousedown', (e) => {
+        if (e.button === 1) e.preventDefault();
+      });
+    }
+
+    // 移动画布按钮事件
+    if (btnMoveCanvas) {
+      btnMoveCanvas.addEventListener('click', () => {
+        isMoveMode = !isMoveMode;
+        btnMoveCanvas.classList.toggle('active');
+        if (isMoveMode) {
+          canvasContainer.classList.add('panning');
+          showToast('已进入移动模式，点击画布即可拖动', 'info', 2000);
+        } else {
+          canvasContainer.classList.remove('panning');
+          showToast('已退出移动模式，可正常绘画', 'info', 2000);
+        }
+      });
+    }
+
+    // ========== 画布缩放功能 ==========
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    const zoomOutBtn = document.getElementById('zoom-out');
+    const zoomInBtn = document.getElementById('zoom-in');
+    const zoomResetBtn = document.getElementById('zoom-reset');
+    const zoomSlider = document.getElementById('zoom-slider');
+    const zoomValue = document.getElementById('zoom-value');
+    const zoomDisplay = document.getElementById('zoom-display');
+    let currentZoom = 100;
+
+    function applyZoom(percent) {
+      percent = Math.max(50, Math.min(200, percent));
+      currentZoom = percent;
+      const scale = percent / 100;
+      if (canvasWrapper) {
+        canvasWrapper.style.transition = 'transform 0.2s ease';
+        canvasWrapper.style.transform = 'scale(' + scale + ')';
+        canvasWrapper.style.transformOrigin = 'top left';
+        // 根据缩放调整容器可视区域
+        if (canvasContainer) {
+          canvasContainer.style.minHeight = (2000 * scale) + 'px';
+          canvasContainer.style.minWidth = (2400 * scale) + 'px';
+        }
+      }
+      if (zoomValue) zoomValue.textContent = percent + '%';
+      if (zoomSlider) zoomSlider.value = percent;
+      if (zoomDisplay) zoomDisplay.textContent = percent;
+    }
+
+    if (zoomInBtn) {
+      zoomInBtn.addEventListener('click', () => {
+        applyZoom(currentZoom + 10);
+      });
+    }
+    if (zoomOutBtn) {
+      zoomOutBtn.addEventListener('click', () => {
+        applyZoom(currentZoom - 10);
+      });
+    }
+    if (zoomResetBtn) {
+      zoomResetBtn.addEventListener('click', () => {
+        applyZoom(100);
+      });
+    }
+    if (zoomSlider) {
+      zoomSlider.addEventListener('input', (e) => {
+        applyZoom(parseInt(e.target.value));
+      });
+    }
 
     // ========== Toast 工具函数 ==========
     let toastTimer = null;
@@ -527,18 +1251,18 @@
     // 判断某个结果是否值得语音播报（关键操作才播报）
     function shouldSpeakForOutcome(outcome) {
       if (!outcome || !outcome.success) return false;
-      // 仅以下操作朗读：创建图形、组合图、清空画布、保存图片
       const text = outcome.result || '';
       if (text.includes('已画好') || text.includes('已绘制') ||
+          text.includes('已完成') ||
           text.includes('画布已清空') || text.includes('图片已保存')) {
         return true;
       }
       return false;
     }
 
+    let isSpeaking = false;
     function speak(text) {
       if (!synth) return;
-      // 每次播报前清空队列，防止排队重叠
       try { synth.cancel(); } catch (_) {}
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'zh-CN';
@@ -546,7 +1270,22 @@
       utterance.pitch = 1.0;
       utterance.volume = 1.0;
       if (chineseVoice) utterance.voice = chineseVoice;
-      try { synth.speak(utterance); } catch (e) {}
+      isSpeaking = true;
+      utterance.onend = function() {
+        setTimeout(function() { isSpeaking = false; }, 300);
+      };
+      utterance.onerror = function() {
+        setTimeout(function() { isSpeaking = false; }, 300);
+      };
+      try {
+        synth.speak(utterance);
+        // 兜底：2 秒后强制清除标志，防止卡死
+        setTimeout(function() {
+          if (!synth.speaking) isSpeaking = false;
+        }, 2000);
+      } catch (e) {
+        isSpeaking = false;
+      }
     }
 
     // 根据计数器决定播报方式
@@ -650,7 +1389,7 @@
               registerObjectName(path, path.name);
               lastMentioned = path;
               lastCreated = path;
-              lastResult = `已画好${path.name}`;
+              lastResult = '已完成';
             } else if (cmd.keyword) {
               const result = window.SKETCHES && window.SKETCHES.drawQuickDraw(cmd.keyword, canvas, {
                 left: left, top: top, size: cmd.size,
@@ -679,7 +1418,7 @@
                 registerObjectName(result.object, result.object.name);
                 lastMentioned = result.object;
                 lastCreated = result.object;
-                lastResult = `已画好${result.label || result.object.name || '简笔画'}`;
+                lastResult = '已完成';
               } else {
                 allSuccess = false;
                 lastResult = '没有找到这个简笔画';
@@ -726,7 +1465,7 @@
             registerObjectName(obj, name);
             lastMentioned = obj;
             lastCreated = obj;
-            lastResult = `已画好${name}`;
+            lastResult = '已完成';
             break;
           }
 
@@ -1162,6 +1901,10 @@
         canvas.backgroundColor = 'white';
         canvas.renderAll();
         lastCreatedObject = null;
+        // 重置布局管理器
+        if (window.SKETCHES && window.SKETCHES.LayoutManager) {
+          window.SKETCHES.LayoutManager.reset();
+        }
       }
       undo() {
         for (const obj of this.savedObjects) canvas.add(obj);
@@ -2532,7 +3275,7 @@
 
 
     // ========== 本地解析器（带置信度评分，低置信度不执行，留给 LLM 兜底）==========
-    function localParser(text) {
+    async function localParser(text) {
       // 返回: { success, result, confidence, pending?, executed? }
       // confidence 范围: 0 ~ 0.95
       //   >= 0.85  → 高置信度，直接采用
@@ -2563,20 +3306,46 @@
         return { success: false, result: '保存失败', confidence: 0.7 };
       }
 
-      // --- 3b. 简笔画（Quick Draw / SVG path）— 高置信度
-      if (window.SKETCHES && window.SKETCHES.matchSketch(text)) {
-        const match = window.SKETCHES.matchSketch(text);
-        const opts = {};
-        const color = extractColor(text);
-        if (color) opts.fill = color;
-        if (text.includes('大')) opts.size = 260;
-        else if (text.includes('小')) opts.size = 140;
-        const obj = window.SKETCHES.drawSketch(canvas, match, opts);
-        if (obj) {
-          pushCommand(new CreateCommand(obj));
-          const label = match.key;
-          const typeHint = match.type === 'svg' ? '（矢量路径）' : '';
-          return { success: true, result: `已画好${label}${typeHint}`, confidence: 0.92, executed: true };
+      // --- 3b. 简笔画（Quick Draw / SVG path / 远程图案）— 高置信度
+      if (window.SKETCHES) {
+        try {
+          console.log('[localParser] 尝试匹配图案, 文本:', text);
+          // 优先本地 SVG / QD 图案
+          let match = window.SKETCHES.matchSketch(text);
+          let remote = false;
+          // 本地没命中 → 尝试远程 Quick Draw 300+ 词库
+          if (!match && window.SKETCHES.matchRemote) {
+            const rMatch = window.SKETCHES.matchRemote(text);
+            if (rMatch) {
+              console.log('[localParser] 远程匹配成功:', rMatch.key);
+              const strokes = await window.SKETCHES.fetchQuickDraw(rMatch.data);
+              if (strokes && strokes.length > 0) {
+                match = { type: 'qd', key: rMatch.key, data: strokes };
+                remote = true;
+                console.log('[localParser] 获取笔画成功:', strokes.length, '笔画');
+              }
+            }
+          }
+          if (match) {
+            console.log('[localParser] 绘制图案:', match.key, '类型:', match.type);
+            const opts = {};
+            const color = extractColor(text);
+            if (color) opts.fill = color;
+            if (text.includes('大')) opts.size = 260;
+            else if (text.includes('小')) opts.size = 140;
+            const obj = window.SKETCHES.drawSketch(canvas, match, opts);
+            if (obj) {
+              console.log('[localParser] 图案绘制成功');
+              pushCommand(new CreateCommand(obj));
+              return { success: true, result: '已完成', confidence: 0.92, executed: true };
+            } else {
+              console.warn('[localParser] drawSketch 返回 null');
+            }
+          } else {
+            console.log('[localParser] 本地和远程都未匹配');
+          }
+        } catch (err) {
+          console.error('[localParser] 简笔画匹配异常:', err);
         }
       }
 
@@ -2709,7 +3478,7 @@
           canvas.add(group);
           canvas.renderAll();
           pushCommand(new CreateCommand(group));
-          return { success: true, result: `已画好${name || '组合图形'}`, confidence: 0.9, executed: true };
+          return { success: true, result: '已完成', confidence: 0.9, executed: true };
         }
       }
 
@@ -2924,7 +3693,7 @@
           const sizeText = size >= 150 ? '大的' : size >= 100 ? '较大的' : size >= 60 ? '' : '小的';
           const desc = color ? `${sizeText}${colorName}${shapeName}` : `${sizeText}${shapeName}`;
           const confidence = color ? 0.85 : 0.6; // 有颜色词 → 更有把握
-          return { success: true, result: `已画好${desc}`, confidence, executed: true };
+          return { success: true, result: '已完成', confidence, executed: true };
         }
       }
 
@@ -2935,7 +3704,7 @@
     // ========== 统一解析入口：本地规则 + LLM 兜底 ==========
     async function parseCommand(text) {
       // 1. 先尝试本地规则
-      const localResult = localParser(text);
+      const localResult = await localParser(text);
 
       // 本地歧义澄清 → 交给上层 pendingState 机制处理
       if (localResult && localResult.pending) {
@@ -3086,12 +3855,12 @@
 
     // 冷却时间 & 去重
     let lastExecuteTime = 0;
-    const COOLDOWN_MS = 1500;
-    let lastCommandText = '';
+    const COOLDOWN_MS = 1800;
+    const processedTexts = new Map();
 
     // 派发指令：冷却 + 去重 + 解析 + 播报
     // LLM 澄清状态：当 LLM 返回了 clarify 字段时进入此模式
-    let llmClarifying = null; // { clarify: string }
+    let llmClarifying = null;
 
     // 统一的指令派发（同步/异步两用）：
     // - pendingState（本地歧义澄清）优先处理
@@ -3101,13 +3870,25 @@
     async function dispatchCommand(finalTranscript) {
       const now = Date.now();
 
+      // 正在播报时忽略，防止麦克风听到自己的声音
+      if (isSpeaking || (synth && synth.speaking)) return;
+
       // 冷却检查
       if (now - lastExecuteTime < COOLDOWN_MS) return;
 
-      // 内容去重
-      if (finalTranscript === lastCommandText) return;
+      // 去重：5 秒内已处理过的完全相同文本直接忽略
+      if (processedTexts.has(finalTranscript)) {
+        const lastTime = processedTexts.get(finalTranscript);
+        if (now - lastTime < 5000) return;
+      }
 
-      lastCommandText = finalTranscript;
+      // 清理过期记录（超过 5 秒）
+      for (const key of Array.from(processedTexts.keys())) {
+        if (now - processedTexts.get(key) > 5000) {
+          processedTexts.delete(key);
+        }
+      }
+      processedTexts.set(finalTranscript, now);
       lastExecuteTime = now;
 
       // 情形1：本地歧义澄清（优先）
@@ -3281,21 +4062,23 @@
             interimTranscript += event.results[i][0].transcript;
           }
         }
-        // 临时结果只做实时展示，不执行绘图或语音操作
         if (interimTranscript) {
           recognizedText.textContent = interimTranscript;
         }
 
-        // 仅 isFinal=true 时进入指令解析
+        // isSpeaking：TTS 正在播报？麦克风可能会听到自己的声音，直接忽略
+        if (isSpeaking || (synth && synth.speaking)) return;
+
+        // 只处理最后一个 isFinal 的结果（避免 Chrome 在同一事件中重复触发）
+        let lastFinal = null;
         for (let i = event.resultIndex; i < event.results.length; i++) {
           if (event.results[i].isFinal) {
-            const finalTranscript = event.results[i][0].transcript.trim();
-            recognizedText.textContent = finalTranscript;
-
-            // 通过 dispatchCommand 统一派发（处理冷却、去重、pendingState、llmClarifying）
-            await dispatchCommand(finalTranscript);
+            lastFinal = event.results[i][0].transcript.trim();
           }
         }
+        if (!lastFinal) return;
+        recognizedText.textContent = lastFinal;
+        await dispatchCommand(lastFinal);
       };
 
       recognition.onerror = function(event) {
@@ -3405,12 +4188,342 @@
     startBtn.addEventListener('click', startListening);
     stopBtn.addEventListener('click', stopListening);
 
+    // ========== 前端优化 JavaScript 功能 ==========
+
+    // 自由绘制模式
+    canvas.isDrawingMode = true;
+
+    // 纹理生成函数
+    function createTextureDataURL(type, width, height) {
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = width || canvas.getWidth();
+      tempCanvas.height = height || canvas.getHeight();
+      const ctx = tempCanvas.getContext('2d');
+
+      switch (type) {
+        case 'dots':
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.fillStyle = 'rgba(102, 126, 234, 0.15)';
+          for (let x = 0; x < tempCanvas.width; x += 30) {
+            for (let y = 0; y < tempCanvas.height; y += 30) {
+              ctx.beginPath();
+              ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          break;
+        case 'grid':
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.strokeStyle = 'rgba(102, 126, 234, 0.1)';
+          ctx.lineWidth = 1;
+          for (let x = 0; x <= tempCanvas.width; x += 40) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, tempCanvas.height);
+            ctx.stroke();
+          }
+          for (let y = 0; y <= tempCanvas.height; y += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(tempCanvas.width, y);
+            ctx.stroke();
+          }
+          break;
+        case 'paper':
+          ctx.fillStyle = '#fefefe';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.fillStyle = 'rgba(0,0,0,0.02)';
+          for (let i = 0; i < 5000; i++) {
+            const x = Math.random() * tempCanvas.width;
+            const y = Math.random() * tempCanvas.height;
+            ctx.fillRect(x, y, 1, 1);
+          }
+          break;
+        case 'diagonal':
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.strokeStyle = 'rgba(102, 126, 234, 0.08)';
+          ctx.lineWidth = 2;
+          for (let i = -tempCanvas.height; i < tempCanvas.width; i += 30) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i + tempCanvas.height, tempCanvas.height);
+            ctx.stroke();
+          }
+          break;
+        case 'starry':
+          ctx.fillStyle = '#1a1a2e';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.fillStyle = '#ffffff';
+          for (let i = 0; i < 200; i++) {
+            const x = Math.random() * tempCanvas.width;
+            const y = Math.random() * tempCanvas.height;
+            const r = Math.random() * 1.5 + 0.5;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        default:
+          return null;
+      }
+      return tempCanvas.toDataURL('image/png');
+    }
+
+    // 多格式导出
+    function exportImageFormat(format) {
+      const dataURL = canvas.toDataURL({
+        format: format === 'jpg' ? 'jpeg' : format,
+        quality: 1,
+        multiplier: 2
+      });
+      const link = document.createElement('a');
+      link.download = `canvas-${Date.now()}.${format}`;
+      link.href = dataURL;
+      link.click();
+    }
+
+    function exportSVG() {
+      const svgStr = canvas.toSVG();
+      const blob = new Blob([svgStr], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `canvas-${Date.now()}.svg`;
+      link.href = url;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // 获取元素
+    const gridOverlay = document.getElementById('grid-overlay');
+    const brushSizeInput = document.getElementById('brush-size');
+    const brushSizeDisplay = document.getElementById('brush-size-display');
+    const brushSizeValue = document.getElementById('brush-size-value');
+    const voiceTextEl = document.getElementById('voice-text');
+    const recognizedTextEl = document.getElementById('recognized-text');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnGrid = document.getElementById('btn-grid');
+    const btnClear = document.getElementById('btn-clear');
+    const expPng = document.getElementById('export-png');
+    const expJpg = document.getElementById('export-jpg');
+    const expSvg = document.getElementById('export-svg');
+
+    let gridVisible = false;
+    let currentTexture = 'none';
+
+    // 笔刷大小控制
+    if (brushSizeInput) {
+      brushSizeInput.addEventListener('input', function() {
+        const size = parseInt(this.value);
+        if (canvas.freeDrawingBrush) {
+          canvas.freeDrawingBrush.width = size;
+        }
+        if (brushSizeDisplay) brushSizeDisplay.textContent = size;
+        if (brushSizeValue) brushSizeValue.textContent = size;
+      });
+      if (canvas.freeDrawingBrush) {
+        canvas.freeDrawingBrush.width = parseInt(brushSizeInput.value);
+      }
+    }
+
+    // 颜色选择
+    document.querySelectorAll('.color-swatches .color-swatch[data-color]').forEach(swatch => {
+      swatch.addEventListener('click', function() {
+        document.querySelectorAll('.color-swatches .color-swatch[data-color]').forEach(s => s.classList.remove('active'));
+        this.classList.add('active');
+        const color = this.dataset.color;
+        if (canvas.freeDrawingBrush) {
+          canvas.freeDrawingBrush.color = color;
+        }
+      });
+    });
+
+    // 画布背景色选择
+    document.querySelectorAll('.color-swatches .color-swatch[data-bg]').forEach(swatch => {
+      swatch.addEventListener('click', function() {
+        document.querySelectorAll('.color-swatches .color-swatch[data-bg]').forEach(s => s.classList.remove('active'));
+        this.classList.add('active');
+        canvas.setBackgroundColor(this.dataset.bg, canvas.renderAll.bind(canvas));
+      });
+    });
+
+    // 网站背景色选择
+    document.querySelectorAll('.color-swatches .color-swatch[data-website-bg]').forEach(swatch => {
+      swatch.addEventListener('click', function() {
+        document.querySelectorAll('.color-swatches .color-swatch[data-website-bg]').forEach(s => s.classList.remove('active'));
+        this.classList.add('active');
+        document.body.style.background = this.dataset.websiteBg;
+      });
+    });
+    // 自定义颜色选择
+    const websiteBgInput = document.getElementById('website-bg-color');
+    if (websiteBgInput) {
+      websiteBgInput.addEventListener('input', function() {
+        document.querySelectorAll('.color-swatches .color-swatch[data-website-bg]').forEach(s => s.classList.remove('active'));
+        const color = this.value;
+        // 创建一个浅渐变效果
+        document.body.style.background = `linear-gradient(135deg, ${color}15 0%, ${color}40 50%, ${color}60 100%)`;
+      });
+    }
+
+    // 初始化纹理预览（生成小缩略图）
+    function initTexturePreview() {
+      function makePreview(id, type) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cvs = document.createElement('canvas');
+        cvs.width = 80;
+        cvs.height = 36;
+        const ctx = cvs.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cvs.width, cvs.height);
+        switch (type) {
+          case 'dots':
+            ctx.fillStyle = 'rgba(102,126,234,0.35)';
+            for (let x = 6; x < cvs.width; x += 10) {
+              for (let y = 6; y < cvs.height; y += 10) {
+                ctx.beginPath();
+                ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            break;
+          case 'grid':
+            ctx.strokeStyle = 'rgba(102,126,234,0.3)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= cvs.width; x += 12) {
+              ctx.beginPath();
+              ctx.moveTo(x, 0);
+              ctx.lineTo(x, cvs.height);
+              ctx.stroke();
+            }
+            for (let y = 0; y <= cvs.height; y += 12) {
+              ctx.beginPath();
+              ctx.moveTo(0, y);
+              ctx.lineTo(cvs.width, y);
+              ctx.stroke();
+            }
+            break;
+          case 'paper':
+            ctx.fillStyle = '#fefefe';
+            ctx.fillRect(0, 0, cvs.width, cvs.height);
+            ctx.fillStyle = 'rgba(0,0,0,0.04)';
+            for (let i = 0; i < 200; i++) {
+              const x = Math.random() * cvs.width;
+              const y = Math.random() * cvs.height;
+              ctx.fillRect(x, y, 1, 1);
+            }
+            break;
+          case 'diagonal':
+            ctx.strokeStyle = 'rgba(102,126,234,0.28)';
+            ctx.lineWidth = 2;
+            for (let i = -cvs.height; i < cvs.width; i += 10) {
+              ctx.beginPath();
+              ctx.moveTo(i, 0);
+              ctx.lineTo(i + cvs.height, cvs.height);
+              ctx.stroke();
+            }
+            break;
+          case 'starry':
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fillRect(0, 0, cvs.width, cvs.height);
+            ctx.fillStyle = '#ffffff';
+            for (let i = 0; i < 40; i++) {
+              const x = Math.random() * cvs.width;
+              const y = Math.random() * cvs.height;
+              const r = Math.random() * 1.3 + 0.4;
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+        }
+        el.style.backgroundImage = 'url(' + cvs.toDataURL('image/png') + ')';
+        el.style.backgroundSize = 'cover';
+        el.style.backgroundPosition = 'center';
+      }
+      makePreview('tp-dots', 'dots');
+      makePreview('tp-grid', 'grid');
+      makePreview('tp-paper', 'paper');
+      makePreview('tp-diagonal', 'diagonal');
+      makePreview('tp-starry', 'starry');
+    }
+    initTexturePreview();
+
+    // 纹理选择
+    document.querySelectorAll('.texture-swatch').forEach(swatch => {
+      swatch.addEventListener('click', function() {
+        document.querySelectorAll('.texture-swatch').forEach(s => s.classList.remove('active'));
+        this.classList.add('active');
+        const texture = this.dataset.texture;
+        currentTexture = texture;
+        if (texture === 'none') {
+          canvas.setBackgroundImage(null, canvas.renderAll.bind(canvas));
+        } else {
+          const dataURL = createTextureDataURL(texture);
+          if (dataURL) {
+            fabric.Image.fromURL(dataURL, function(img) {
+              canvas.setBackgroundImage(img, canvas.renderAll.bind(canvas));
+            }, { crossOrigin: 'anonymous' });
+          }
+        }
+      });
+    });
+
+    // 撤销按钮
+    if (btnUndo) {
+      btnUndo.addEventListener('click', function() {
+        undoLast();
+      });
+    }
+
+    // 网格辅助线
+    if (btnGrid) {
+      btnGrid.addEventListener('click', function() {
+        gridVisible = !gridVisible;
+        if (gridOverlay) {
+          if (gridVisible) {
+            gridOverlay.classList.add('visible');
+            btnGrid.classList.add('active');
+          } else {
+            gridOverlay.classList.remove('visible');
+            btnGrid.classList.remove('active');
+          }
+        }
+      });
+    }
+
+    // 清空画布
+    if (btnClear) {
+      btnClear.addEventListener('click', function() {
+        canvas.clear();
+        commandStack.length = 0;
+        // 重置布局管理器
+        if (window.SKETCHES && window.SKETCHES.LayoutManager) {
+          window.SKETCHES.LayoutManager.reset();
+        }
+      });
+    }
+
+    // 导出按钮
+    if (expPng) expPng.addEventListener('click', () => exportImageFormat('png'));
+    if (expJpg) expJpg.addEventListener('click', () => exportImageFormat('jpg'));
+    if (expSvg) expSvg.addEventListener('click', () => exportSVG());
+
+    // 语音文本同步函数
+    function updateVoiceText(msg) {
+      if (voiceTextEl) voiceTextEl.textContent = msg || '';
+      if (recognizedTextEl) recognizedTextEl.textContent = msg || '点击「开始监听」以使用语音控制';
+    }
+
     // 页面加载时：仅做一次环境检查，不自动启动（避免非用户手势触发权限弹窗）
     if (!checkPrerequisites()) {
       // 不可用状态已经由 checkPrerequisites 设置
     } else {
       initRecognition();
-      recognizedText.textContent = '点击「开始监听」以使用语音控制';
+      updateVoiceText('点击「开始监听」以使用语音控制');
     }
   </script>
 </body>
