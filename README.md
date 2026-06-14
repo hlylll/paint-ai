@@ -1,3 +1,5 @@
+视频链接：https://github.com/hlylll/paint-ai/issues/4#issue-4658829285
+
 # 🎨 Paint AI - 语音绘画应用
 
 [![GitHub分支](https://img.shields.io/badge/Branch-final--version-2026--06--14-brightgreen)](https://github.com/hlylll/paint-ai/tree/final-version-2026-06-14)
